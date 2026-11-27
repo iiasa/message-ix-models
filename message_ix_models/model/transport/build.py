@@ -162,7 +162,7 @@ def add_exogenous_data(c: Computer, info: ScenarioInfo) -> None:
     config: "Config" = c.graph["config"]["transport"]
     nodes = context.model.regions
 
-    # Common arguments for ExoDataSource.add_tasks(…)
+    # Common arguments for ExoDataSource.add_tasks(…): context and strict
     cs: "AddTasksKw" = dict(context=context, strict=False)
 
     # Identify appropriate source keyword arguments for loading GDP and population data
@@ -195,10 +195,12 @@ def add_exogenous_data(c: Computer, info: ScenarioInfo) -> None:
     data.IEA_Future_of_Trucks.add_tasks(c, measure=1, **cs)
     data.IEA_Future_of_Trucks.add_tasks(c, measure=2, **cs)
     data.InputVehicle.add_tasks(c, **kw, **cs)
-    data.InvestmentCost.add_tasks(c, **kw, **cs)
     data.Lifetime.add_tasks(c, **kw, **cs)
     data.LoadFactorF.add_tasks(c, **kw, **cs)
-    data.LoadFactorLDV.add_tasks(c, config=config, **kw, **cs)
+
+    kw.update(config=config)
+    data.InvestmentCost.add_tasks(c, **kw, **cs)
+    data.LoadFactorLDV.add_tasks(c, **kw, **cs)
 
     # Add data for MERtoPPP
     kw = dict(measure="MERtoPPP", nodes=nodes)

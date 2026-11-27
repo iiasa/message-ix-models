@@ -68,14 +68,10 @@ def prepare_computer(c: "Computer") -> None:
 
     # Add data for MESSAGE parameter ``inv_cost``
     ic = "inv_cost"
+    dims = util.DIMS | dict(node_loc="n", year_vtg="y")
     # Convert to MESSAGE data structure
     collect(
-        f"{ic}::vehicle",
-        "as_message_df",
-        K.exo.inv_cost,
-        name=ic,
-        dims=util.DIMS,
-        common={},
+        f"{ic}::vehicle", "as_message_df", K.exo.inv_cost, name=ic, dims=dims, common={}
     )
 
     # Add data for MESSAGE parameter ``technical_lifetime``
