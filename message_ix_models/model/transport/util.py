@@ -2,16 +2,17 @@
 
 import logging
 from collections.abc import Iterable
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from message_ix_models import Context
-from message_ix_models.util import package_data_path
+from message_ix_models.util import region_path_fallback as _rpf
 
 if TYPE_CHECKING:
     import numbers
+    from pathlib import Path
 
     from sdmx.model.common import Code
+
+    from message_ix_models import Context
 
 log = logging.getLogger(__name__)
 
@@ -47,29 +48,14 @@ def has_input_commodity(technology: "Code", commodity: str) -> bool:
         return False
 
 
-def region_path_fallback(context_or_regions: Context | str, *parts) -> Path:
+def region_path_fallback(context_or_regions: "Context | str", *parts) -> "Path":
     """Return a :class:`.Path` constructed from `parts`.
 
     If ``context.model.regions`` (or a string value as the first argument) is defined
     and the file exists in a subdirectory of :file:`data/transport/{regions}/`, return
     its path; otherwise, return the path in :file:`data/transport/`.
     """
-    if isinstance(context_or_regions, str):
-        regions = context_or_regions
-    else:
-        # Use a value from a Context object, or a default
-        regions = context_or_regions.model.regions
-
-    candidates = (
-        package_data_path("transport", regions, *parts),
-        package_data_path("transport", *parts),
-    )
-
-    for c in candidates:
-        if c.exists():
-            return c
-
-    raise FileNotFoundError(candidates)
+    return _rpf(context_or_regions, "transport", ..., *parts)
 
 
 def sum_numeric(iterable: Iterable, /, start=0) -> "numbers.Real":
