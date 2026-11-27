@@ -291,46 +291,6 @@ class IEA_Future_of_Trucks(ExoDataSource):
         return k[5]
 
 
-class InvestmentCost(ExoDataSource):
-    """Input energy intensity of vehicle activity.
-
-    The following transformations are applied:
-
-    1. |t| dimension → broadcast labels like "F ROAD" to full lists of technologies.
-    2. |n| dimension → :func:`broadcast_wildcard2` across all nodes.
-    3. |y| dimension → piecewise linear inter- and extrapolate.
-    """
-
-    Options = ActivityVehicle.Options
-    options: ActivityVehicle.Options
-
-    #: Name of the file. :func:`.region_path_fallback` is used to locate a file for a
-    #: specific |n| code list, if any.
-    filename = "inv_cost.csv"
-    key = Key("inv_cost:nl-t-yv:T+exo")
-
-    def __init__(self, *args, **kwargs) -> None:
-        self.options = self.Options.from_args(self, *args, **kwargs)
-        self.path = region_path_fallback(self.options.nodes, self.filename)
-
-    def get(self) -> "AnyQuantity":
-        return load_file(self.path, dims=RENAME_DIMS)
-
-    def transform(self, c: "Computer", base_key: Key) -> Key:
-        k = base_key
-
-        # 't'echnology dimension: broadcast labels like "F ROAD" to full lists of techs
-        c.add(k[0], "call", "t::transport map", k)
-
-        # 'n' dimension: broadcast to all nodes
-        c.add(k[1], "broadcast_wildcard2", k[0], K.n, dim=("nl",))
-
-        # 'y' dimension: interpolate
-        c.add(k[2], "interpolate", k[1], "yv::coords", **EXTRAPOLATE)
-
-        return k[2]
-
-
 class InputVehicle(ExoDataSource):
     """Input energy intensity of vehicle activity.
 
@@ -545,6 +505,65 @@ class MultiFile(BaseMultiFile):
         """
         return region_path_fallback(self.options.nodes, self.dirname)
 
+
+class InvestmentCost(MultiFile):
+    """Input energy intensity of vehicle activity."""
+
+    key = Key("inv_cost:n-t-y:T+exo")
+    dirname = "inv-cost"
+    units = "USD_2010 / vehicle"
+
+    #: String substitutions for transforming :attr:`.transport.Config.label`.
+    #: Similar to :py:`LABEL_SUBS["A"]`.
+    label_subs = Substitutions(
+        (r"^(M )?(.*?)( (tax|exo price \w{4}))?$", r"\2"),
+        ("^LED-SSP(.$)", r"SSP_2024_\1"),
+        (r"\.", "_"),
+    )
+
+    @property
+    def filename(self) -> str:
+        """Name of the input file.
+
+        For nodes="R12", the transport scenario label is transformed using
+        :attr:`label_subs`. For other node codelists, all labels like "SSP_2024_*" are
+        mapped to :file:`default.csv`.
+        """
+        assert self.options.config
+
+        # DIGSY scenarios: use the corresponding SSP
+        subs = self.label_subs + (
+            "^(CircEUlar|DIGSY|EDITS)-.*$",
+            f"SSP_2024_{self.options.config.ssp.name}",
+        )
+
+        # For node lists for which no SSP-specific data are available, use "default"
+        if self.options.nodes != "R12":
+            subs += ("SSP_2024_[12345]", "default")
+
+        return subs(self.options.config.label) + ".csv"
+
+    def transform(self, c: "Computer", base_key: Key) -> Key:
+        """Transform input data to `key`.
+
+        The following steps are applied:
+
+        1. |t| dimension: broadcast labels like "F ROAD" to full lists of technologies.
+        2. |n| dimension: :func:`broadcast_wildcard2` across all nodes.
+        3. |y| dimension: piecewise linear inter- and extrapolate.
+        """
+        k = base_key
+
+        # 't'echnology dimension: broadcast labels like "F ROAD" to full lists of techs
+        c.add(k[0], "call", "t::transport map", k)
+
+        # 'n' dimension: broadcast to all nodes
+        c.add(k[1], "broadcast_wildcard2", k[0], K.n, dim=("n",))
+
+        # 'y' dimension: interpolate
+        c.add(k[2], "interpolate", k[1], "y::coords", **EXTRAPOLATE)
+
+        return k[2]
 
 
 class LoadFactorF(ExoDataSource):

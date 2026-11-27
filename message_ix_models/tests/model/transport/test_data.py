@@ -10,6 +10,7 @@ from message_ix_models.model.transport import CL_SCENARIO, Config, build, testin
 from message_ix_models.model.transport.CHN_IND import get_chn_ind_data, get_chn_ind_pop
 from message_ix_models.model.transport.data import (
     LABEL_SUBS,
+    InvestmentCost,
     LoadFactorLDV,
     MultiFile,
     collect_structures,
@@ -39,27 +40,43 @@ def codes() -> list[tuple[Code, Code]]:
     return result
 
 
-class TestMultiFile:
-    def test_filename(self) -> None:
-        with pytest.raises(NotImplementedError):
-            MultiFile().filename  # type: ignore
+class MultiFileTests:
+    """Base class for tests of :class:`.transport.data.MultiFile`."""
 
+    #: Class to be tested.
+    cls: type[MultiFile] = MultiFile  # type: ignore [type-abstract]
 
-class TestLoadFactorLDV:
     def test_filename(
         self, caplog: pytest.LogCaptureFixture, codes: list[tuple[Code, Code]]
     ) -> None:
-        """:attr:`LoadFactorLDV.filename` works for all defined scenario codes."""
+        """:attr:`.data.MultiFile.filename` works for all defined scenario codes."""
         cfg: Config = Config()
 
         caplog.set_level(logging.INFO + 1, "message_ix_models.model.transport.data")
+        caplog.set_level(logging.INFO + 1, "message_ix_models.tools.exo_data")
+
+        # Iterate over every code
         for cfg.code, cfg.project_scenario_code in codes:
             try:
-                obj = LoadFactorLDV(config=cfg, nodes="R12")
+                # MultiFile subclass can be instantiated.
+                # Raises FileNotFoundError from MultiFile.__init__() if the file does
+                # not exist
+                self.cls(config=cfg, nodes="R12")
             except Exception:  # pragma: no cover
                 print(cfg.code, cfg.project_scenario_code)
                 raise
-            assert obj.filename.endswith(".csv")
+
+
+class TestInvestmentCost(MultiFileTests):
+    """Tests of :class:`.transport.data.InvestmentCost`."""
+
+    cls = InvestmentCost
+
+
+class TestLoadFactorLDV(MultiFileTests):
+    """Tests of :class:`.transport.data.LoadFactorLDV`."""
+
+    cls = LoadFactorLDV
 
 
 @mark.sdmx_230
