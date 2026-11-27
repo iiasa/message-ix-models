@@ -60,7 +60,8 @@ def main(click_ctx, /, **kwargs) -> None:
     needs_log_file = not (
         "pytest" in sys.argv[0]
         or "--help" in sys.argv
-        or click_ctx.invoked_subcommand in {"_test", "config", "last-log", "sbatch"}
+        or click_ctx.invoked_subcommand
+        in {"_test", "config", "format-csv", "last-log", "sbatch"}
     )
 
     # Log to console: either DEBUG or INFO.
@@ -172,6 +173,7 @@ submodules = [
     "message_ix_models.project.ssp.cli",
     "message_ix_models.report.cli",
     "message_ix_models.testing.cli",
+    "message_ix_models.util.cli",
     "message_ix_models.util.pooch",
     "message_ix_models.util.slurm",
 ]
