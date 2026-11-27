@@ -42,7 +42,7 @@ def codes() -> list[tuple[Code, Code]]:
 class TestMultiFile:
     def test_filename(self) -> None:
         with pytest.raises(NotImplementedError):
-            MultiFile().filename
+            MultiFile().filename  # type: ignore
 
 
 class TestLoadFactorLDV:

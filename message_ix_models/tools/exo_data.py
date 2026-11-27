@@ -329,6 +329,42 @@ class ExoDataSource(ABC):
         return k
 
 
+class MultiFile(ExoDataSource):
+    """Source that locates a file within a directory."""
+
+    #: Full path to the file to be loaded.
+    path: "Path"
+
+    def __init__(self, *args, **kwargs) -> None:
+        self.options = self.Options.from_args(self, *args, **kwargs)
+        self.path = self.directory.joinpath(self.filename)
+
+        msg = f"{type(self).__name__} data from {self.path}"
+        if self.path.exists():
+            log.info(msg)
+        else:
+            raise FileNotFoundError(msg)
+
+    @property
+    @abstractmethod
+    def directory(self) -> "Path":
+        """Directory in which the :attr:`filename` is to be found.
+
+        Subclasses **must** implement this method.
+        """
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def filename(self) -> str:
+        """Name of the data file within :attr:`directory`.
+
+        Subclasses **must** implement this method. Implementations **should** reference
+        :attr:`options` processed and stored by :meth:`__init__`.
+        """
+        raise NotImplementedError
+
+
 def add_structure(c: "Computer", *, context: "Context", strict: bool = True) -> None:
     """Add structural information to `c`.
 

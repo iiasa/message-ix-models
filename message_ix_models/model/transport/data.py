@@ -21,6 +21,7 @@ from message_ix import make_df
 
 from message_ix_models import ScenarioInfo
 from message_ix_models.tools.exo_data import BaseOptions, ExoDataSource
+from message_ix_models.tools.exo_data import MultiFile as BaseMultiFile
 from message_ix_models.util import (
     Substitutions,
     adapt_R11_R12,
@@ -504,12 +505,8 @@ class MERtoPPP(MaybeAdaptR11Source):
     filename = {"MERtoPPP": "mer-to-ppp.csv"}
 
 
-class MultiFile(ExoDataSource):
-    """Source that locates a file within a directory based on a scenario label.
-
-    This source locates data in files named, for instance,
-    :file:`message_ix_models/data/transport/{nodes}/{dirname}/{scenario}.csv`.
-    """
+class MultiFile(BaseMultiFile):
+    """Source that locates a file within a directory based on a scenario label."""
 
     @dataclass
     class Options(BaseOptions):
@@ -521,36 +518,33 @@ class MultiFile(ExoDataSource):
 
     options: Options
 
-    #: Subdirectory of :file:`message_ix_models/data/transport/{nodes}` containing data
-    #: files.
+    #: Subdirectory of :file:`message_ix_models/data/transport/{nodes}/`.
     dirname: str = ""
 
     units: str
 
-    def __init__(self, *args, **kwargs) -> None:
-        opt = self.options = self.Options.from_args(self, *args, **kwargs)
-        self.path = package_data_path(
-            "transport", opt.nodes, self.dirname, self.filename
-        )
-        msg = f"{type(self).__name__} data from {self.path}"
-        if self.path.exists():
-            log.info(msg)
-        else:
-            raise FileNotFoundError(msg)
-
+    # ExoDataSource abstract methods
     def get(self) -> "AnyQuantity":
         return load_file(
             self.path, dims=RENAME_DIMS, name=self.key.name, units=self.units
         )
 
-    @property
-    def filename(self) -> str:
-        """Subclasses **must** implement this method to construct a file name."""
-        raise NotImplementedError
-
     def transform(self, c: "Computer", base_key: Key) -> Key:  # pragma: no cover
         c.add(self.key, base_key)
         return self.key
+
+    # MultiFile abstract properties
+    @property
+    def directory(self) -> "Path":
+        """Directory in which the :attr:`filename` is to be found.
+
+        :func:`.region_path_fallback` is used to pick one of:
+
+        1. :file:`message_ix_models/data/transport/{nodes}/{dirname}/` or
+        2. :file:`message_ix_models/data/transport/{dirname}/`.
+        """
+        return region_path_fallback(self.options.nodes, self.dirname)
+
 
 
 class LoadFactorF(ExoDataSource):
