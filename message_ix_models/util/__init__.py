@@ -28,6 +28,7 @@ from .common import (
     local_data_path,
     package_data_path,
     private_data_path,
+    region_path_fallback,
 )
 from .importlib import minimum_version
 from .node import (
@@ -89,6 +90,7 @@ __all__ = [
     "preserve_log_level",
     "private_data_path",
     "random_sample_from_file",
+    "region_path_fallback",
     "replace_par_data",
     "same_node",
     "same_time",

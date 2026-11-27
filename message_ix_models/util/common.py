@@ -427,3 +427,50 @@ def private_data_path(*parts) -> Path:
         base = Context.get_instance(-1).get_local_path()
         once(log, logging.WARNING, f"message_data not installed; fall back to {base}")
         return base.joinpath(*parts)
+
+
+def region_path_fallback(context_or_regions: "Context | str", *parts) -> Path:
+    """Return a region-specific :class:`.Path` constructed from `parts`.
+
+    A region code list is identified from :attr:`.Config.regions`
+    (:py:`Context.model.regions`) or any string given as the first argument. The
+    remaining `parts` should include at least one instance of :py:`...`
+    (:any:`Ellipsis`).
+
+    For example::
+
+      region_path_fallback("R99", "foo", "bar", ..., "baz", "file.csv")
+
+    In this example, :func:`region_path_fallback` constructs and returns the first
+    existing path (file or directory) under :func:`.package_data_path` from the
+    candidates:
+
+    1. :file:`message_ix_models/data/foo/bar/R99/baz/file.csv` —that is, with a path
+       part (subdirectory) matching the node codelist ID.
+    2. :file:`message_ix_models/data/foo/bar/baz/file.csv` —that is, without such a
+       path part.
+
+    (2) allows to implement ‘fallback’ to a non-region-specific data file when a region-
+    specific file (1) is not available.
+
+    Raises
+    ------
+    FileNotFoundError
+        if neither of the candidates exists.
+    """
+    if isinstance(context_or_regions, str):
+        regions = context_or_regions
+    else:
+        # Use a value from a Context object, or a default
+        regions = context_or_regions.model.regions
+
+    candidates = (
+        package_data_path(*[(regions if p is Ellipsis else p) for p in parts]),
+        package_data_path(*filter(lambda p: p is not Ellipsis, parts)),
+    )
+
+    for c in candidates:
+        if c.exists():
+            return c
+
+    raise FileNotFoundError(candidates)
