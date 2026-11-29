@@ -36,6 +36,9 @@ parser.add_argument("--heap", default="32G", help="Java heap; reading a solution
 parser.add_argument("--var", nargs="*", default=[], help="Variables to import")
 parser.add_argument("--equ", nargs="*", default=[], help="Equations to import")
 parser.add_argument("--unlock", action="store_true", help="Release a stale lock first")
+parser.add_argument("--no-check-solution", action="store_true",
+                    help="Import even if the GDX 'status' parameter is not optimal "
+                         "(ixmp requires modelstat == 1 for every period)")
 args = parser.parse_args()
 
 gdx = Path(args.gdx or Path(message_ix.__file__).parent.joinpath(
@@ -71,7 +74,7 @@ def jlist(items):
 try:
     mp._backend.jindex[scen].readSolutionFromGDX(
         str(gdx.parent), gdx.name, "Import solution from GDX",
-        jlist(args.var), jlist(args.equ), True)
+        jlist(args.var), jlist(args.equ), not args.no_check_solution)
 except jpype.JException as e:
     print(e.stacktrace())
     mp.close_db()

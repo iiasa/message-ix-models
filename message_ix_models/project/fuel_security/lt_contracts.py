@@ -305,7 +305,10 @@ def pipeline_trade_capacity(scenario: message_ix.Scenario,
     dp = scenario.par("duration_period")
     dur = dict(zip(dp["year"].astype(int), dp["value"]))
 
-    inp = scenario.par("input", filters={"technology": list(techs)} if techs else None)
+    # Plain list of str: `techs` may be a numpy array (ambiguous truth value), and
+    # ixmp rejects numpy scalars in filters
+    techs = [str(t) for t in techs] if techs is not None else []
+    inp = scenario.par("input", filters={"technology": techs} if techs else None)
     inp = inp[inp["commodity"].str.contains("pipeline_capacity")
               & (inp["year_vtg"] == inp["year_act"])]
     if inp.empty:
