@@ -11,15 +11,27 @@ from message_ix_models.util import private_data_path
 log = logging.getLogger(__name__)
 
 
-def make_scenario_runner(context: Context):
+def make_scenario_runner(context: Context, scenario: message_ix.Scenario | None = None):
     """Create and initialize a ScenarioRunner for fuel security policy scenarios.
 
     Args:
         context: Context with `policy_config_path`, `dest_scenario`, and `ssp` set
+        scenario: The workflow step's scenario. ScenarioRunner works on
+            ``context.get_platform()``, which can still be a platform cached by an
+            earlier step (e.g. ixmp-dev from "Base"): Context.set_scenario() updates
+            only the model/scenario names. Passing `scenario` points the context at
+            its platform first, so the policy scenario is built where the step's
+            base scenario lives.
     Returns:
         sr: Initialized ScenarioRunner, with "baseline_DEFAULT" pre-registered
     """
     from message_data.model.scenario_runner import ScenarioRunner
+
+    if scenario is not None and context.get_platform().name != scenario.platform.name:
+        log.info(f"ScenarioRunner: switching context platform to {scenario.platform.name!r}")
+        context.platform_info.clear()
+        context.platform_info.update(name=scenario.platform.name)
+        context.get_platform(reload=True)
 
     biomass_trade = getattr(context, "biomass_trade", False)
 
@@ -71,7 +83,7 @@ def add_NPi2030(
     Returns:
         scenario: The NPi2030 scenario produced by the ScenarioRunner
     """
-    sr = make_scenario_runner(context)
+    sr = make_scenario_runner(context, scenario)
     sr.add(
         "NPi2030",
         "baseline_DEFAULT",
@@ -98,7 +110,7 @@ def add_NPi2030(
 
 def add_NDC2030(context, scenario):
     """Add NDC policies to the scenario."""
-    sr = make_scenario_runner(context)
+    sr = make_scenario_runner(context, scenario)
 
     sr.add(
         "INDC2030i_weak",
