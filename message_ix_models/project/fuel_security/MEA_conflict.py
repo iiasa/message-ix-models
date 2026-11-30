@@ -18,6 +18,7 @@ from message_ix_models.tools.bilateralize.prepare_edit import *
 from message_ix_models.tools.bilateralize.bare_to_scenario import *
 from message_ix_models.tools.bilateralize.load_and_solve import *
 from message_ix_models.project.fuel_security.gdx_cleanup import delete_gdx
+from message_ix_models.project.fuel_security.lt_contracts import remove_contract_bounds
 
 import os
 
@@ -67,6 +68,7 @@ def add_conflict(use_scenario: message_ix.Scenario,
                 unit = '-')
 
     bounddf = bounddf.merge(base_levels, on = ['node_loc', 'technology', 'year_act', 'mode', 'time'], how = 'left')
+    bounddf['base_level'] = bounddf['base_level'].fillna(0)  # routes idle in the base stay at zero
     bounddf['value'] = bounddf['base_level'] - bounddf['base_level'] * conf_level
     bounddf = bounddf.drop(columns = ['base_level'])
 
@@ -80,8 +82,8 @@ def run_mea_conflict_scenario(base_scenario: message_ix.Scenario,
     Args:
         base_scenario: Already-solved scenario to shock (e.g. a bilateralized or
             FSU-restricted fuel_security scenario).
-        conf_level: Fraction of baseline MEA export activity retained
-            (1.0 = no shock, 0.25 = 75% reduction).
+        conf_level: Fraction of baseline MEA shipped-export activity cut in
+            2030 and 2035 (1.0 = full embargo, 0.25 = 25% reduction, 0 = no shock).
         solve_scenario: Whether to solve the resulting scenario.
 
     Returns:
@@ -95,6 +97,9 @@ def run_mea_conflict_scenario(base_scenario: message_ix.Scenario,
 
     with target_scenario.transact("Add MEA conflict"):
         target_scenario.add_par('bound_activity_up', conflict_df)
+
+    # Shock supersedes long-term contract bounds on shocked MEA exports
+    remove_contract_bounds(target_scenario, conflict_df)
 
     with target_scenario.transact("Remove constraints on shocked technologies"):
         for par in ["growth_activity_lo", "growth_activity_up", "initial_activity_lo", "initial_activity_up"]:
@@ -115,7 +120,12 @@ def run_mea_conflict_scenario(base_scenario: message_ix.Scenario,
             target_scenario.remove_par("bound_emission", remdf)
 
     if solve_scenario:
-        target_scenario.solve(quiet = False, model = 'MESSAGE', solve_options={"scaind":"-1"})
+        target_scenario.solve(quiet=False, model="MESSAGE",
+                              solve_options={"lpmethod": "4", "scaind": "1", "solutiontype": "1", "threads": "8",
+                                             "numericalemphasis":"1", "baralg":"1"},
+                              gams_args=["--foresight=15", "--clean_tol=1e-10", "--myopic_fix_tol=1e-3"],
+                              equ_list=["COMMODITY_BALANCE_GT"],
+                              check_solution = False)
         delete_gdx(target_scenario)
 
     return target_scenario

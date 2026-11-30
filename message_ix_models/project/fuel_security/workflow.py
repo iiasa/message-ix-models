@@ -229,7 +229,7 @@ def generate(context: Context) -> Workflow:
             ) # Apply MEA conflict shock (level={level}) onto {base_name}
 
     # NAM export boost sensitivities: applied to each bilateralized base and
-    # each FSU-restricted variant, at 5 boost levels (EJ of additional NAM exports)
+    # each FSU-restricted variant, at 5 boost levels (EJ floor on total NAM energy exports to WEU/EEU in 2030)
     nam_bases = mea_bases  # same base scenarios as the MEA conflict shocks
     nam_levels = [30, 25, 20, 15, 10]
 

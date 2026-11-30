@@ -18,23 +18,33 @@ from message_ix_models.tools.bilateralize.prepare_edit import *
 from message_ix_models.tools.bilateralize.bare_to_scenario import *
 from message_ix_models.tools.bilateralize.load_and_solve import *
 from message_ix_models.project.fuel_security.gdx_cleanup import delete_gdx
+from message_ix_models.project.fuel_security.lt_contracts import remove_contract_bounds
 
 import os
 
+# Bilateralized trade technologies that are not energy commodities
+NON_ENERGY_PREFIXES = ("battery", "li_")
+
+
+def boosted_export_outputs(scenario: message_ix.Scenario,
+                           exporters: list[str],
+                           importers: list[str]) -> pd.DataFrame:
+    """Trade-level output rows of all energy exports from `exporters` to `importers`.
+
+    Export technologies are named <trade_technology>_exp_<importer suffix> and have a
+    single output row at the trade level, with node_dest = importer (see
+    bilateralize.prepare_edit.build_output), so each row is one unit of exports.
+    """
+    suffixes = tuple(f"_exp_{j.split('_')[-1].lower()}" for j in importers)
+    out = scenario.par("output", filters = {"node_loc": exporters, "node_dest": importers})
+    out = out[out["technology"].str.endswith(suffixes)
+              & ~out["technology"].str.startswith(NON_ENERGY_PREFIXES)
+              & (out["unit"] == "GWa")]
+    return out
+
+
 def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
                            bound_level_ej: float,
-                           bound_technologies: list = ['LNG_shipped_exp_weu', 'LNG_shipped_exp_eeu',
-                                                       #'coal_shipped_exp_weu', 'coal_shipped_exp_eeu',
-                                                       #'biomass_shipped_exp_weu', 'biomass_shipped_exp_eeu',
-                                                       #'eth_shipped_exp_weu', 'eth_shipped_exp_eeu',
-                                                       'foil_shipped_exp_weu', 'foil_shipped_exp_eeu',
-                                                       'loil_shipped_exp_weu', 'loil_shipped_exp_eeu',
-                                                       'crudeoil_shipped_exp_weu', 'crudeoil_shipped_exp_eeu',
-                                                       #'meth_shipped_exp_weu', 'meth_shipped_exp_eeu',
-                                                       #'lh2_shipped_exp_weu', 'lh2_shipped_exp_eeu',
-                                                      ],
-                           bound_commodities: list = ['LNG', 'crudeoil', 'coal', 'biomass',
-                                                      'ethanol', 'fueloil', 'lightoil', 'methanol', 'lh2'],
                            bound_year: int = 2030,
                            bound_exporters: list = ['R12_NAM'],
                            bound_importers: list = ['R12_EEU', 'R12_WEU'],
@@ -44,8 +54,10 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
     Args:
         base_scenario: Already-solved scenario to boost (e.g. a bilateralized or
             FSU-restricted fuel_security scenario).
-        bound_level_ej: NAM export boost level, in EJ, applied as a lower bound
-            on tracked imports from `bound_exporters`.
+        bound_level_ej: Floor, in EJ, on total energy exports (all bilateralized
+            energy commodities, shipped and piped) from `bound_exporters` to
+            `bound_importers` in `bound_year`. This is a total, not an increment
+            over the base.
         solve_scenario: Whether to solve the resulting scenario.
 
     Returns:
@@ -57,14 +69,19 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
     target_scenario = base_scenario.clone('fuel_security', target_scenario_name, keep_solution = False)
     target_scenario.set_as_default()
 
-    # Aggregate imports for bounds
-    outputdf = base_scenario.par('output')
-    outputdf = outputdf[outputdf['technology'].isin(bound_technologies)]
-    outputdf = outputdf[outputdf['node_loc'].isin(bound_exporters)]
+    # Aggregate exports for bounds: copy each export output row to a tracking commodity
+    outputdf = boosted_export_outputs(base_scenario, bound_exporters, bound_importers)
+    bound_technologies = sorted(outputdf['technology'].unique())
+    import_technologies = sorted({t.rsplit("_exp_", 1)[0] + "_imp" for t in bound_technologies})
+    print(f"...boosted export technologies: {bound_technologies}")
+
     outputdf['node_dest'] = "R12_GLB"
     outputdf['commodity'] = "tracked_imports"
     outputdf['level'] = "imports_input"
     outputdf['unit'] = "GWa"
+
+    # import_tracking has no capacity, so one row per year with year_vtg == year_act
+    years = sorted(outputdf['year_act'].unique())
 
     inputdf = message_ix.make_df(
                 "input",
@@ -74,8 +91,8 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
                 commodity = "tracked_imports",
                 level = "imports_input",
                 unit = "GWa",
-                year_vtg = outputdf['year_vtg'].unique(),
-                year_act = outputdf['year_act'].unique(),
+                year_vtg = years,
+                year_act = years,
                 mode = "M1",
                 time = "year", time_origin = "year",
                 value = 1)
@@ -88,8 +105,8 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
                     commodity = "tracked_imports",
                     level = "imports_output",
                     unit = "GWa",
-                    year_vtg = outputdf['year_vtg'].unique(),
-                    year_act = outputdf['year_act'].unique(),
+                    year_vtg = years,
+                    year_act = years,
                     mode = "M1",
                     time = "year", time_dest = "year",
                     value = 1)
@@ -119,6 +136,13 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
     with target_scenario.transact('Add activity bound'):
         target_scenario.add_par('bound_activity_lo', bounddf)
 
+    # Shock supersedes long-term contract bounds on boosted NAM exports in the bound year
+    remove_contract_bounds(
+        target_scenario,
+        pd.DataFrame(product(bound_exporters, bound_technologies, [bound_year]),
+                     columns=["node_loc", "technology", "year_act"]),
+    )
+
     # Remove activity constraints on targeted technologies
     with target_scenario.transact("Remove activity constraints on target exporters in specified year"):
          for par in ["growth_activity_up", "initial_activity_up",
@@ -128,6 +152,18 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
                                                             "year_act": bound_year})
              if len(basepar) != 0:
                  print(f"...{par}")
+                 target_scenario.remove_par(par, basepar)
+
+    # Remove activity constraints on the importers' import technologies in the bound
+    # year, so WEU/EEU can take in the boosted volumes
+    with target_scenario.transact("Remove activity constraints on target importers in specified year"):
+         for par in ["growth_activity_up", "initial_activity_up",
+                     "growth_activity_lo", "initial_activity_lo"]:
+             basepar = target_scenario.par(par, filters = {"technology": import_technologies,
+                                                           "node_loc": bound_importers,
+                                                           "year_act": bound_year})
+             if len(basepar) != 0:
+                 print(f"...{par} (importers)")
                  target_scenario.remove_par(par, basepar)
 
     # Adjust low constraints (allow steeper decline) for targeted technologies (except bound year)
@@ -143,7 +179,12 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
                  target_scenario.add_par(par, adjpar)
 
     if solve_scenario == True:
-        target_scenario.solve(quiet = False, model = 'MESSAGE', solve_options={"scaind":"-1"})
+        target_scenario.solve(quiet=False, model="MESSAGE",
+                              solve_options={"lpmethod": "4", "scaind": "1", "solutiontype": "1", "threads": "8",
+                                             "numericalemphasis":"1", "baralg":"1"},
+                              gams_args=["--foresight=15", "--clean_tol=1e-10", "--myopic_fix_tol=1e-3"],
+                              equ_list=["COMMODITY_BALANCE_GT"],
+                              check_solution = False)
         delete_gdx(target_scenario)
 
     return target_scenario
