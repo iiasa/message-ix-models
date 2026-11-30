@@ -12,6 +12,10 @@ from message_ix_models.project.fuel_security.lt_contracts import add_contract_bo
 from message_ix_models.project.fuel_security.rebase_extraction import rebase_extraction_history
 from message_ix_models.project.fuel_security.shift_resource_grades import shift_nam_gas_grades
 from message_ix_models.project.fuel_security.lng_chain_costs import add_lng_chain_costs
+from message_ix_models.project.fuel_security.import_diversification import (
+    DEFAULT_TIERS,
+    add_import_diversification,
+)
 
 import os
 import pandas as pd
@@ -205,7 +209,7 @@ def bilateralize_scenario(project_name, config_name, scenario, target_scenario =
                           lt_contracts = True, pipeline_build_limit = True,
                           route_bounds = True, import_growth = True,
                           rebase_extraction = True, shift_nam_gas = True,
-                          lng_chain_costs = True,
+                          lng_chain_costs = True, import_diversification = True,
                           **contract_kwargs):
     """
     Bilateralize a given scenario
@@ -244,6 +248,11 @@ def bilateralize_scenario(project_name, config_name, scenario, target_scenario =
         lng_chain_costs: If True (default), add liquefaction (LNG_prod) and
             regasification (LNG_regas) var_cost and raise the LNG tanker var_cost,
             uniformly across regions (see :func:`.lng_chain_costs.add_lng_chain_costs`).
+        import_diversification: If True (default), add the soft gas import-
+            diversification penalty, with tiers and basis from the config's
+            ``import_diversification`` block (see
+            :func:`.import_diversification.add_import_diversification`). Skipped if
+            that block has ``enabled: false``.
         **contract_kwargs: Passed to :func:`.lt_contracts.add_contract_bounds`, e.g.
             ``contract_share`` (default 0.9).
     """
@@ -375,6 +384,14 @@ def bilateralize_scenario(project_name, config_name, scenario, target_scenario =
     if lt_contracts:
         print("Add long-term gas contract bounds")
         add_contract_bounds(out_scenario, **contract_kwargs)
+
+    div_config = config.get("import_diversification") or {}
+    if import_diversification and div_config.get("enabled", True):
+        tiers = [(float(t["share"]), float(t["cost"])) for t in div_config.get("tiers", [])] \
+            or DEFAULT_TIERS
+        basis = div_config.get("basis", "imports")
+        print(f"Add gas import diversification penalty ({basis} basis, tiers {tiers})")
+        add_import_diversification(out_scenario, tiers=tiers, basis=basis)
 
     print("Solve scenario")
     out_scenario.solve(quiet=False, model="MESSAGE",
