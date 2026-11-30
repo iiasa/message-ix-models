@@ -2,14 +2,12 @@
 # as well as the steps to apply climate target settings. See efc-workflow.svg.
 # Example cli command:
 # mix-models efc run --from="base" "baseline_sf reported" --dry-run
+# mix-models efc run --cost hi "baseline_sf reported"
 
 import logging
-from typing import TYPE_CHECKING
 
 import message_ix  # type: ignore
-
-if TYPE_CHECKING:
-    import pandas as pd
+import pandas as pd
 
 from message_ix_models import Context
 from message_ix_models.model.hydrogen.data_hydrogen import add_hydrogen_techs
@@ -521,12 +519,167 @@ _scen_all = [
     "chn_nz2060_acc_sf",
 ]
 
+# Sensitivity levels for the single ``sensitivity added`` step (CLI: --growth/--cost).
+# Growth perturbations are stubbed (mid only) until specified.
+_SENS_GROWTH_LEVELS = ("hig", "mid", "lo")
+_SENS_COST_LEVELS = ("hi", "mid", "lo")
+_SENS_COST_FACTOR_2060 = {"hi": 1.5, "mid": 1.0, "lo": 0.5}
+_SENS_COST_YEAR_ANCHOR = 2020
+_SENS_COST_YEAR_TARGET = 2060
+_SENS_COST_NODE = "R12_CHN"
+_SENS_COST_TECHS = frozenset(
+    {
+        "biomass_NH3",
+        "biomass_NH3_ccs",
+        "electr_NH3",
+        "meth_bio",
+        "meth_bio_ccs",
+        "meth_h2",
+        "h2_bio",
+        "h2_bio_ccs",
+        "h2_elec_alk",
+        "h2_elec_pem",
+        "h2_elec_soe",
+        "h2_pyro_elec",
+    }
+)
+
+
+def _sens_from_context(context: Context) -> tuple[str, str]:
+    """Return ``(growth, cost)`` levels from *context* (default mid/mid)."""
+    growth = str(getattr(context, "sens_growth", "mid")).lower()
+    cost = str(getattr(context, "sens_cost", "mid")).lower()
+    if growth not in _SENS_GROWTH_LEVELS:
+        raise ValueError(
+            f"sens_growth must be one of {_SENS_GROWTH_LEVELS}, got {growth!r}"
+        )
+    if cost not in _SENS_COST_LEVELS:
+        raise ValueError(
+            f"sens_cost must be one of {_SENS_COST_LEVELS}, got {cost!r}"
+        )
+    return growth, cost
+
+
+def _sens_tag(growth: str, cost: str) -> str:
+    return f"growth_{growth}_cost_{cost}"
+
+
+def _with_sens_suffix(scenario_name: str, growth: str, cost: str) -> str:
+    """Append ``_growth_*_cost_*`` to a scenario name (all variants, including mid/mid)."""
+    return f"{scenario_name}_{_sens_tag(growth, cost)}"
+
+
+def _inv_cost_scale_factor(year: int, factor_at_target: float) -> float:
+    """Linear cost scale: 1.0 at 2020 → ``factor_at_target`` at 2060, then flat."""
+    if year <= _SENS_COST_YEAR_ANCHOR:
+        return 1.0
+    if year >= _SENS_COST_YEAR_TARGET:
+        return factor_at_target
+    weight = (year - _SENS_COST_YEAR_ANCHOR) / (
+        _SENS_COST_YEAR_TARGET - _SENS_COST_YEAR_ANCHOR
+    )
+    return 1.0 + weight * (factor_at_target - 1.0)
+
+
+def apply_cost_sensitivity(
+    scenario: message_ix.Scenario, *, cost: str
+) -> None:
+    """Scale ``inv_cost`` for sensitivity techs in ``R12_CHN``.
+
+    Anchor year 2020 keeps the original value (factor 1). By 2060 the factor is
+    1.5 (``hi``), 1.0 (``mid``), or 0.5 (``lo``), then held constant. Intermediate
+    vintage years are linearly interpolated.
+    """
+    try:
+        factor_2060 = _SENS_COST_FACTOR_2060[cost]
+    except KeyError as exc:
+        raise ValueError(
+            f"cost must be one of {sorted(_SENS_COST_FACTOR_2060)}, got {cost!r}"
+        ) from exc
+    if factor_2060 == 1.0:
+        log.info("cost_%s: inv_cost unchanged (mid)", cost)
+        return
+
+    techs = sorted(_SENS_COST_TECHS)
+    par = scenario.par(
+        "inv_cost",
+        filters={"node_loc": [_SENS_COST_NODE], "technology": techs},
+    )
+    if par.empty:
+        log.warning(
+            "cost_%s: no inv_cost rows for %s / %d tech(s); skip",
+            cost,
+            _SENS_COST_NODE,
+            len(techs),
+        )
+        return
+
+    present = set(par["technology"].astype(str))
+    missing = sorted(set(techs) - present)
+    if missing:
+        log.info(
+            "cost_%s: inv_cost missing for %d tech(s): %s",
+            cost,
+            len(missing),
+            missing,
+        )
+
+    par = par.copy()
+    scales = par["year_vtg"].map(
+        lambda y: _inv_cost_scale_factor(int(y), factor_2060)
+    )
+    par["value"] = pd.to_numeric(par["value"], errors="coerce") * scales
+    par = par.dropna(subset=["value"])
+    scenario.add_par("inv_cost", par)
+    log.info(
+        "cost_%s: scaled inv_cost for %d row(s) (%s, factor@2060=%s)",
+        cost,
+        len(par),
+        _SENS_COST_NODE,
+        factor_2060,
+    )
+
+
+def apply_sensitivity(
+    context: Context,
+    scenario: message_ix.Scenario,
+    *,
+    growth: str | None = None,
+    cost: str | None = None,
+) -> message_ix.Scenario:
+    """Apply the selected growth×cost sensitivity (growth stubbed for now).
+
+    Levels come from keyword args or ``context.sens_growth`` /
+    ``context.sens_cost`` (CLI ``--growth`` / ``--cost``).
+    """
+    ctx_growth, ctx_cost = _sens_from_context(context)
+    growth = (growth or ctx_growth).lower()
+    cost = (cost or ctx_cost).lower()
+    if growth not in _SENS_GROWTH_LEVELS:
+        raise ValueError(
+            f"growth must be one of {_SENS_GROWTH_LEVELS}, got {growth!r}"
+        )
+    if cost not in _SENS_COST_LEVELS:
+        raise ValueError(f"cost must be one of {_SENS_COST_LEVELS}, got {cost!r}")
+    if growth != "mid":
+        raise NotImplementedError(
+            f"growth={growth!r} not specified yet; only growth='mid' is prepared"
+        )
+
+    with scenario.transact(
+        f"Sensitivity {_sens_tag(growth, cost)}: inv_cost R12_CHN"
+    ):
+        apply_cost_sensitivity(scenario, cost=cost)
+
+    return scenario
+
 
 # main function to generate the workflow
 def generate(context: Context) -> Workflow:
     wf = Workflow(context)
     configure_context(context)
     context.anchor_data_file = "20260828efc_current_policy.csv"
+    growth, cost = _sens_from_context(context)
 
     # EFC workflow: clone the parent scenario on specific ixmp platform.
     #
@@ -591,14 +744,28 @@ def generate(context: Context) -> Workflow:
         target=f"{url}chn_baseline",
         clone=dict(keep_solution=True),
     )
+
+    # Single sensitivity step in the main chain; levels from --growth/--cost.
+    # Scenario names: chn_baseline_growth_*_cost_* → chn_baseline_sf_growth_*_cost_*
     name = wf.add_step(
-        "baseline_sf added",
-        "baseline added",
-        add_anchor,
-        stage="cpol",
-        target=f"{url}chn_baseline_sf",
+        "sensitivity added",
+        name,
+        apply_sensitivity,
+        growth=growth,
+        cost=cost,
+        target=f"{url}{_with_sens_suffix('chn_baseline', growth, cost)}",
         clone=c,
     )
+
+    name = wf.add_step(
+        "baseline_sf added",
+        name,
+        add_anchor,
+        stage="cpol",
+        target=f"{url}{_with_sens_suffix('chn_baseline_sf', growth, cost)}",
+        clone=c,
+    )
+    # NZ without SF stays on unperturbed baseline (not through sensitivity).
     name = wf.add_step(
         "nz2060 added",
         "baseline added",
@@ -611,7 +778,7 @@ def generate(context: Context) -> Workflow:
         "nz2060_sf added",
         "baseline_sf added",
         add_1p5c,
-        target=f"{url}chn_nz2060_sf",
+        target=f"{url}{_with_sens_suffix('chn_nz2060_sf', growth, cost)}",
         clone=dict(keep_solution=False, shift_first_model_year=2030),
     )
 
@@ -619,7 +786,7 @@ def generate(context: Context) -> Workflow:
         "nz2060_acc_sf added",
         "nz2060_sf added",
         add_anchor,
-        target=f"{url}chn_nz2060_acc_sf",
+        target=f"{url}{_with_sens_suffix('chn_nz2060_acc_sf', growth, cost)}",
         stage="acc",
         clone=dict(keep_solution=False),
     )
@@ -630,5 +797,9 @@ def generate(context: Context) -> Workflow:
         wf.add_step(f"{step} solved", f"{step} added", solve)
         wf.add_step(f"{step} reported", f"{step} solved", report)
         wf.add_step(f"{step} generic reported", f"{step} solved", generic_flow)
+
+    wf.add_step("sensitivity solved", "sensitivity added", solve)
+    wf.add_step("sensitivity reported", "sensitivity solved", report)
+    wf.add_step("sensitivity generic reported", "sensitivity solved", generic_flow)
 
     return wf

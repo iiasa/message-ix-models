@@ -31,16 +31,38 @@ def cli(context, efc_scenario):
 @cli.command("run")
 @common_params("dry_run")
 @click.option("--from", "truncate_step", help="Run workflow from this step.")
+@click.option(
+    "--growth",
+    "sens_growth",
+    type=click.Choice(["hig", "mid", "lo"], case_sensitive=False),
+    default="mid",
+    show_default=True,
+    help="Sensitivity growth level for the single 'sensitivity added' step.",
+)
+@click.option(
+    "--cost",
+    "sens_cost",
+    type=click.Choice(["hi", "mid", "lo"], case_sensitive=False),
+    default="mid",
+    show_default=True,
+    help="Sensitivity cost level for the single 'sensitivity added' step.",
+)
 @click.argument("target_step", metavar="TARGET")
 @click.pass_obj
-def run(context, truncate_step, target_step):
+def run(context, truncate_step, target_step, sens_growth, sens_cost):
     """Run the EFC workflow up to step TARGET.
 
     --from is interpreted as a regular expression, and the workflow is truncated at
     every point matching this expression.
+
+    --growth / --cost select the sensitivity variant inserted between baseline and
+    baseline_sf (default mid/mid). Scenario names become
+    ``chn_baseline_growth_*_cost_*``, ``chn_baseline_sf_growth_*_cost_*``, etc.
     """
     from . import workflow
 
+    context.sens_growth = sens_growth.lower()
+    context.sens_cost = sens_cost.lower()
     wf = workflow.generate(context)
 
     # Compile the regular expression for truncating the workflow
