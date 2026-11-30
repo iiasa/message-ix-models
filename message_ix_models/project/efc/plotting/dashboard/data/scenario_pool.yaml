@@ -1,0 +1,33 @@
+# Scenario pool for the Indicators tab filters.
+# Short names for nz2060 runs are taken from the filename:
+#   ...EFC_chn_nz2060_sf_<SHORT>_generic_flows.xlsx  ->  <SHORT>
+#   e.g. oct, imo_bound, plain  ->  columns 2040_msg_oct, ...
+#
+# Any *chn_nz2060_sf_*_generic_flows.xlsx under data/vet/check/ is also
+# auto-added to the filter dropdowns at build time (no YAML edit needed).
+#
+# baseline_sf is only used for the fixed 2025_msg column (not a filter option
+# unless it also matches the nz2060_sf_* pattern).
+
+scenarios:
+  - file: "MESSAGEix-GLOBIOM-GAINS 2.1-MT-R12 EFC_chn_baseline_sf_generic_flows.xlsx"
+    id: baseline_sf
+    label: baseline_sf
+    filter: false
+  - file: "MESSAGEix-GLOBIOM-GAINS 2.1-MT-R12 EFC_chn_nz2060_sf_oct_generic_flows.xlsx"
+    # short name auto: oct
+  - file: "MESSAGEix-GLOBIOM-GAINS 2.1-MT-R12 EFC_chn_nz2060_sf_imo_bound_generic_flows.xlsx"
+    # short name auto: imo_bound
+  - file: "MESSAGEix-GLOBIOM-GAINS 2.1-MT-R12 EFC_chn_nz2060_sf_plain_generic_flows.xlsx"
+    # short name auto: plain
+  - file: "MESSAGEix-GLOBIOM-GAINS 2.1-MT-R12 EFC_chn_nz2060_sf_growth_mid_cost_mid_generic_flows.xlsx"
+    # short name auto: growth_mid_cost_mid
+  - file: "MESSAGEix-GLOBIOM-GAINS 2.1-MT-R12 EFC_chn_nz2060_sf_growth_mid_cost_hi_generic_flows.xlsx"
+    # short name auto: growth_mid_cost_hi
+
+defaults:
+  # Sensitivity scenario 1 / 2 (filter dropdowns) — use short names
+  msg: growth_mid_cost_mid
+  msg_plain: growth_mid_cost_hi
+  # Fixed near-term 2025_msg
+  msg_2025: baseline_sf

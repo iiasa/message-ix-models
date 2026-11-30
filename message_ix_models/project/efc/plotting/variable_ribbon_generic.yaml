@@ -202,9 +202,9 @@ groups:
   - out|coal_NH3_ccs|*|NH3|*
   - out|biomass_NH3|*|NH3|*
   - out|biomass_NH3_ccs|*|NH3|*
+  - out|electr_NH3|*|NH3|*
   - out|fueloil_NH3|*|NH3|*
   - out|fueloil_NH3_ccs|*|NH3|*
-  - out|electr_NH3|*|NH3|*
   # - out|h2_NH3|*|NH3|*
 
 # - title: "out|ethanol production|by technology (EJ)"
@@ -314,6 +314,10 @@ groups:
   deliverable: true
   dim_s: olefins_btx
   aggregate_by: dim_c
+  # Native mass feeds (methanol/ethane/propane at *_material) are already Mt.
+  # Oil/ethanol feedstock leaves sit at dim_l=final so unit inference tags them
+  # GWa; keep source values and force the plot/CSV unit to Mt.
+  plot_unit: "Mt"
   variables:
   - in|MTO_petro|*|methanol|*
   - in|ethanol_to_ethylene_petro|*|ethanol|*
@@ -558,7 +562,7 @@ groups:
   - in|syn_liq|*|hydrogen|captive
   - in|syn_liq_ccs|*|hydrogen|captive
 
-- title: "in|industry other|by commodity (EJ)"
+- title: "in|industry high temp heat|by commodity (EJ)"
   deliverable: true
   dim_s: industry_other
   aggregate_by: dim_c
@@ -566,59 +570,59 @@ groups:
   scale_factor: 0.03154  # GWa -> EJ
   scale_from_unit: "GWa"
   variables:
-  - in|furnace_biomass_aluminum|*|biomass|final
-  - in|furnace_biomass_cement|*|biomass|final
-  - in|furnace_biomass_petro|*|biomass|final
-  - in|furnace_biomass_refining|*|biomass|final
-  - in|furnace_coal_aluminum|*|coal|final
-  - in|furnace_coal_cement|*|coal|final
-  - in|furnace_coal_petro|*|coal|final
-  - in|furnace_coal_refining|*|coal|final
-  - in|furnace_coke_petro|*|pet_coke|final
-  - in|furnace_coke_refining|*|pet_coke|final
-  - in|furnace_elec_aluminum|*|electr|final
-  - in|furnace_elec_cement|*|electr|final
-  - in|furnace_elec_petro|*|electr|final
-  - in|furnace_elec_refining|*|electr|final
-  - in|furnace_ethanol_aluminum|*|ethanol|final
-  - in|furnace_ethanol_cement|*|ethanol|final
-  - in|furnace_ethanol_petro|*|ethanol|final
-  - in|furnace_ethanol_refining|*|ethanol|final
-  - in|furnace_ethanol_resins|*|ethanol|final
-  - in|furnace_ethanol_steel|*|ethanol|final
-  - in|furnace_foil_aluminum|*|fueloil|final
-  - in|furnace_foil_cement|*|fueloil|final
-  - in|furnace_foil_petro|*|fueloil|final
-  - in|furnace_foil_refining|*|fueloil|final
-  - in|furnace_gas_aluminum|*|gas|final
-  - in|furnace_gas_cement|*|gas|final
-  - in|furnace_gas_petro|*|gas|final
-  - in|furnace_gas_refining|*|gas|final
-  - in|furnace_h2_aluminum|*|hydrogen|final
-  - in|furnace_h2_cement|*|hydrogen|final
-  - in|furnace_h2_petro|*|hydrogen|final
-  - in|furnace_h2_refining|*|hydrogen|final
-  - in|furnace_h2_resins|*|hydrogen|final
-  - in|furnace_h2_steel|*|hydrogen|final
-  - in|furnace_loil_aluminum|*|lightoil|final
-  - in|furnace_loil_cement|*|lightoil|final
-  - in|furnace_loil_petro|*|lightoil|final
-  - in|furnace_loil_refining|*|lightoil|final
-  - in|furnace_methanol_aluminum|*|methanol|final
-  - in|furnace_methanol_cement|*|methanol|final
-  - in|furnace_methanol_petro|*|methanol|final
-  - in|furnace_methanol_refining|*|methanol|final
-  - in|furnace_methanol_resins|*|methanol|final
-  - in|furnace_methanol_steel|*|methanol|final
-  - in|fc_h2_aluminum|*|hydrogen|final
-  - in|fc_h2_petro|*|hydrogen|final
-  - in|fc_h2_refining|*|hydrogen|final
-  - in|fc_h2_resins|*|hydrogen|final
-  - in|fc_h2_steel|*|hydrogen|final
-  - in|h2_i|*|hydrogen|final
-  - in|h2_fc_I|*|hydrogen|final
-  - in|sp_eth_I|*|ethanol|final
-  - in|residual_NH3|*|NH3|*
+  - in|furnace_biomass_aluminum|high_temp|biomass|final
+  - in|furnace_biomass_cement|high_temp|biomass|final
+  - in|furnace_biomass_petro|high_temp|biomass|final
+  - in|furnace_biomass_refining|high_temp|biomass|final
+  - in|furnace_coal_aluminum|high_temp|coal|final
+  - in|furnace_coal_cement|high_temp|coal|final
+  - in|furnace_coal_petro|high_temp|coal|final
+  - in|furnace_coal_refining|high_temp|coal|final
+  - in|furnace_coke_petro|high_temp|pet_coke|final
+  - in|furnace_coke_refining|high_temp|pet_coke|final
+  - in|furnace_elec_aluminum|high_temp|electr|final
+  - in|furnace_elec_cement|high_temp|electr|final
+  - in|furnace_elec_petro|high_temp|electr|final
+  - in|furnace_elec_refining|high_temp|electr|final
+  - in|furnace_ethanol_aluminum|high_temp|ethanol|final
+  - in|furnace_ethanol_cement|high_temp|ethanol|final
+  - in|furnace_ethanol_petro|high_temp|ethanol|final
+  - in|furnace_ethanol_refining|high_temp|ethanol|final
+  - in|furnace_ethanol_resins|high_temp|ethanol|final
+  - in|furnace_ethanol_steel|high_temp|ethanol|final
+  - in|furnace_foil_aluminum|high_temp|fueloil|final
+  - in|furnace_foil_cement|high_temp|fueloil|final
+  - in|furnace_foil_petro|high_temp|fueloil|final
+  - in|furnace_foil_refining|high_temp|fueloil|final
+  - in|furnace_gas_aluminum|high_temp|gas|final
+  - in|furnace_gas_cement|high_temp|gas|final
+  - in|furnace_gas_petro|high_temp|gas|final
+  - in|furnace_gas_refining|high_temp|gas|final
+  - in|furnace_h2_aluminum|high_temp|hydrogen|final
+  - in|furnace_h2_cement|high_temp|hydrogen|final
+  - in|furnace_h2_petro|high_temp|hydrogen|final
+  - in|furnace_h2_refining|high_temp|hydrogen|final
+  - in|furnace_h2_resins|high_temp|hydrogen|final
+  - in|furnace_h2_steel|high_temp|hydrogen|final
+  - in|furnace_loil_aluminum|high_temp|lightoil|final
+  - in|furnace_loil_cement|high_temp|lightoil|final
+  - in|furnace_loil_petro|high_temp|lightoil|final
+  - in|furnace_loil_refining|high_temp|lightoil|final
+  - in|furnace_methanol_aluminum|high_temp|methanol|final
+  - in|furnace_methanol_cement|high_temp|methanol|final
+  - in|furnace_methanol_petro|high_temp|methanol|final
+  - in|furnace_methanol_refining|high_temp|methanol|final
+  - in|furnace_methanol_resins|high_temp|methanol|final
+  - in|furnace_methanol_steel|high_temp|methanol|final
+  # - in|fc_h2_aluminum|*|hydrogen|final
+  # - in|fc_h2_petro|*|hydrogen|final
+  # - in|fc_h2_refining|*|hydrogen|final
+  # - in|fc_h2_resins|*|hydrogen|final
+  # - in|fc_h2_steel|*|hydrogen|final
+  # - in|h2_i|*|hydrogen|final
+  # - in|h2_fc_I|*|hydrogen|final
+  # - in|sp_eth_I|*|ethanol|final
+  # - in|residual_NH3|*|NH3|*
 
 # =========================================================================
 # Cross-sector: layers are dim_s tags from the sector groups above
@@ -717,3 +721,96 @@ groups:
   - in|NH3_to_N_fertil|*|NH3|*
   - in|residual_NH3|*|NH3|*
   - in|coal_adv_cfNH3|*|NH3|*
+
+
+# =========================================================================
+# Additional plots
+# =========================================================================
+
+# Electricity generation / supply at secondary (all modes), by technology.
+- title: "out|tech|electricity (EJ)"
+  aggregate_by: dim_t
+  plot_unit: "EJ"
+  scale_factor: 0.03154  # GWa -> EJ
+  scale_from_unit: "GWa"
+  variables:
+  - out|bio_istig|*|electr|secondary
+  - out|bio_istig_ccs|*|electr|secondary
+  - out|bio_ppl|*|electr|secondary
+  - out|coal_adv|*|electr|secondary
+  - out|coal_adv_ccs|*|electr|secondary
+  - out|coal_ppl|*|electr|secondary
+  - out|csp_sm1_res|*|electr|secondary
+  - out|csp_sm1_res1|*|electr|secondary
+  - out|csp_sm1_res2|*|electr|secondary
+  - out|csp_sm1_res3|*|electr|secondary
+  - out|csp_sm1_res4|*|electr|secondary
+  - out|csp_sm1_res5|*|electr|secondary
+  - out|csp_sm1_res6|*|electr|secondary
+  - out|csp_sm1_res7|*|electr|secondary
+  - out|csp_sm3_res|*|electr|secondary
+  - out|csp_sm3_res1|*|electr|secondary
+  - out|csp_sm3_res2|*|electr|secondary
+  - out|csp_sm3_res3|*|electr|secondary
+  - out|csp_sm3_res4|*|electr|secondary
+  - out|csp_sm3_res5|*|electr|secondary
+  - out|csp_sm3_res6|*|electr|secondary
+  - out|csp_sm3_res7|*|electr|secondary
+  - out|eth_bio|*|electr|secondary
+  - out|foil_ppl|*|electr|secondary
+  - out|gas_cc|*|electr|secondary
+  - out|gas_cc_ccs|*|electr|secondary
+  - out|gas_ct|*|electr|secondary
+  - out|gas_ppl|*|electr|secondary
+  - out|geo_ppl|*|electr|secondary
+  - out|h2_bio|*|electr|secondary
+  - out|h2_bio_ccs|*|electr|secondary
+  - out|h2_coal|*|electr|secondary
+  - out|h2_coal_ccs|*|electr|secondary
+  - out|h2_smr|*|electr|secondary
+  - out|hydro_hc|*|electr|secondary
+  - out|hydro_lc|*|electr|secondary
+  - out|igcc|*|electr|secondary
+  - out|igcc_ccs|*|electr|secondary
+  - out|liq_bio|*|electr|secondary
+  - out|liq_bio_ccs|*|electr|secondary
+  - out|loil_cc|*|electr|secondary
+  - out|loil_ppl|*|electr|secondary
+  - out|nuc_hc|*|electr|secondary
+  - out|solar_res1|*|electr|secondary
+  - out|solar_res2|*|electr|secondary
+  - out|solar_res3|*|electr|secondary
+  - out|solar_res4|*|electr|secondary
+  - out|solar_res5|*|electr|secondary
+  - out|solar_res6|*|electr|secondary
+  - out|solar_res7|*|electr|secondary
+  - out|solar_res8|*|electr|secondary
+  - out|syn_liq|*|electr|secondary
+  - out|syn_liq_ccs|*|electr|secondary
+  - out|wind_ref1|*|electr|secondary
+  - out|wind_ref2|*|electr|secondary
+  - out|wind_ref3|*|electr|secondary
+  - out|wind_ref4|*|electr|secondary
+  - out|wind_ref5|*|electr|secondary
+  - out|wind_res1|*|electr|secondary
+  - out|wind_res2|*|electr|secondary
+  - out|wind_res3|*|electr|secondary
+  - out|wind_res4|*|electr|secondary
+  - out|elec_imp_asia|*|electr|secondary
+  - out|elec_imp_asia_afr|*|electr|secondary
+  - out|solar_res_hist_2000|*|electr|secondary
+  - out|solar_res_hist_2005|*|electr|secondary
+  - out|solar_res_hist_2010|*|electr|secondary
+  - out|solar_res_hist_2015|*|electr|secondary
+  - out|solar_res_hist_2020|*|electr|secondary
+  - out|solar_res_hist_2025|*|electr|secondary
+  - out|wind_res_hist_2000|*|electr|secondary
+  - out|wind_res_hist_2005|*|electr|secondary
+  - out|wind_res_hist_2010|*|electr|secondary
+  - out|wind_res_hist_2015|*|electr|secondary
+  - out|wind_res_hist_2020|*|electr|secondary
+  - out|wind_res_hist_2025|*|electr|secondary
+  - out|csp_sm1_res_hist_2015|*|electr|secondary
+  - out|meth_bio|*|electr|secondary
+  - out|meth_coal|*|electr|secondary
+  - out|meth_coal_ccs|*|electr|secondary

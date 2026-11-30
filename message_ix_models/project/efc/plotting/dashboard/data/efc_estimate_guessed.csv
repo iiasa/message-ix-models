@@ -1,0 +1,19 @@
+indicator,year,value,note
+hydrogen,2040,50,Visual estimate from efc_estimate_figure.jpg bar height (~50 Mt total)
+hydrogen,2060,101,Visual estimate of total bar (~101 Mt); labeled 100 Mt is green not total
+green_hydrogen,2040,10,Visual estimate of green segment (~10 Mt)
+green_hydrogen,2060,100,Labeled green supply on figure (100 Mt green)
+green_share_hydrogen,2040,0.20,10/50 from visual estimates
+green_share_hydrogen,2060,0.99,Labeled 99% green on figure
+methanol,2040,135,Visual estimate from bar height (~135 Mt total)
+methanol,2060,171,Visual estimate of total bar (~171 Mt); labeled 123 Mt is green not total
+green_methanol,2040,30,Visual estimate of green segment (~30 Mt)
+green_methanol,2060,123,Labeled green supply on figure (123 Mt green)
+green_share_methaol,2040,0.222,30/135 from visual estimates; spelling matches scaffold
+green_share_methaol,2060,0.72,Labeled 72% green on figure
+ammonia,2040,80,Visual estimate; bar slightly above 75 axis (~80 Mt)
+ammonia,2060,70,Visual estimate of total bar (~70 Mt); labeled 66 Mt is green not total
+green_ammonia,2040,13,Visual estimate of green segment (~13 Mt)
+green_ammonia,2060,66,Labeled green supply on figure (66 Mt green)
+green_share_ammonia,2040,0.1625,13/80 from visual estimates
+green_share_ammonia,2060,0.94,Labeled 94% green on figure
