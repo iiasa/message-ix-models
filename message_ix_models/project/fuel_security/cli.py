@@ -43,7 +43,11 @@ def run(context, truncate_step, target_step):
 
   target_expr = re.compile(target_step)
   target_steps = sorted(filter(lambda k: target_expr.fullmatch(k), wf.keys()))
-  if len(target_steps) > 1:
+  if len(target_steps) == 0:
+      raise click.UsageError(f"No workflow step matches {target_step!r}")
+  elif len(target_steps) == 1:
+      target_step = target_steps[0]
+  else:
       target_step = "cli-targets"                                                                                                             
       wf.add(target_step, target_steps)
 

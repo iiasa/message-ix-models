@@ -10,8 +10,6 @@ from message_data.tools.post_processing.iamc_report_hackathon import report as l
 from message_ix_models.util import package_data_path
 from message_ix_models.tools.bilateralize.reporting.trade_reporting import trade_reporting
 
-mp = ixmp.Platform()
-
 # Legacy reporting (requires message_data branch dev_bilateralize-reporting)
 def run_legacy_reporting(scenario:message_ix.Scenario,
                          mp:ixmp.Platform,
@@ -23,14 +21,16 @@ def run_legacy_reporting(scenario:message_ix.Scenario,
 
 # Full reporting
 def report(scenario:message_ix.Scenario,
-           mp: ixmp.Platform = ixmp.Platform(),
+           mp: ixmp.Platform | None = None,
            add_legacy: bool = True,
            add_trade: bool = True,
            legacy_config:str = package_data_path('bilateralize', 'reporting','legacy', 'legacy_config.yaml'),
            legacy_out_dir:str = package_data_path("bilateralize", "reporting", "output", "legacy"),
            trade_out_dir:str = package_data_path("bilateralize", "reporting", "output", "trade"),
            report_out_dir:str = package_data_path("bilateralize", "reporting", "output")):
-    
+    if mp is None:
+        mp = scenario.platform
+
     if add_legacy:
         run_legacy_reporting(scenario, mp, legacy_config, legacy_out_dir)
         df_legacy = pd.read_excel(os.path.join(legacy_out_dir, scenario.model + '_' + scenario.scenario + '.xlsx'))

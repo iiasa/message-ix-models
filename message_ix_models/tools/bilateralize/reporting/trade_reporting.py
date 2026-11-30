@@ -133,8 +133,6 @@ def trade_reporting(mp: ixmp.Platform,
                     scenario: message_ix.Scenario,
                     out_dir:str,):
 
-    mp = ixmp.Platform()
-
     print(f"compiling trade reporting for {scenario.model}/{scenario.scenario}")
     print(f"--------------------------------")
 
@@ -145,5 +143,3 @@ def trade_reporting(mp: ixmp.Platform,
     df = pd.concat([primarydf, secondarydf])
 
     df.to_csv(os.path.join(out_dir, scenario.model + '_' + scenario.scenario + '.csv'))
-
-    mp.close_db()
