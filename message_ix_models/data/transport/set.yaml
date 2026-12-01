@@ -138,7 +138,7 @@ commodity:
     transport pax bus:
       name: Passenger transport by bus
       units: Gp km
-    transport pax rail:
+    transport pax p rail:
       name: Passenger transport by rail
       units: Gp km
 
@@ -155,7 +155,7 @@ commodity:
     transport vehicle bus:
       name: Activity of bus passenger transport vehicles
       units: Gv km
-    transport vehicle rail:
+    transport vehicle p rail:
       name: Activity of rail passenger transport vehicles
       units: Gv km
 

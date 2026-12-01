@@ -455,7 +455,7 @@ transport bus usage:
   description: >-
     Conversion from vehicle-distance traveled to passenger transport activity
 
-transport rail usage:
+transport p rail usage:
   description: >-
     Conversion from vehicle-distance traveled to passenger transport activity
 
@@ -580,7 +580,7 @@ BUS:
   units: Gv km
   iea-eweb-flow: [ROAD]
 
-RAIL:
+P RAIL:
   name: Passenger rail
   report: "Passenger|Rail"
   description: >-
@@ -604,7 +604,7 @@ P: # Passenger modes
   - AIR
   - BUS
   - LDV
-  - RAIL
+  - P RAIL
   report: Passenger
 
 P ex LDV:
@@ -613,7 +613,7 @@ P ex LDV:
   - 2W
   - AIR
   - BUS
-  - RAIL
+  - P RAIL
 
 transport other coal: {input: {commodity: coal}}
 transport other electr: {input: {commodity: electr}}

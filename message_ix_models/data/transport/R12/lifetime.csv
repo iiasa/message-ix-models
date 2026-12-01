@@ -191,8 +191,8 @@ CircEUlar-A, LDV,        R12_WEU,  2110, 16
 *,           F RAIL,     *,        2110, 30
 *,           F ROAD,     *,        1990, 15
 *,           F ROAD,     *,        2110, 15
-*,           RAIL,       *,        1990, 30
-*,           RAIL,       *,        2110, 30
+*,           P RAIL,     *,        1990, 30
+*,           P RAIL,     *,        2110, 30
 
 CircEUlar-S, 2W,         *,        1990, 10
 CircEUlar-S, 2W,         *,        2110, 15
@@ -206,8 +206,8 @@ CircEUlar-S, F RAIL,     *,        2110, 40
 CircEUlar-S, F ROAD,     *,        1990, 15
 CircEUlar-S, F ROAD,     *,        2050, 20
 CircEUlar-S, F ROAD,     *,        2110, 20
-CircEUlar-S, RAIL,       *,        1990, 25
-CircEUlar-S, RAIL,       *,        2110, 50
+CircEUlar-S, P RAIL,     *,        1990, 25
+CircEUlar-S, P RAIL,     *,        2110, 50
 
 CircEUlar-A, 2W,         *,        1990, 10
 CircEUlar-A, 2W,         *,        2110, 15
@@ -221,5 +221,5 @@ CircEUlar-A, F RAIL,     *,        2110, 40
 CircEUlar-A, F ROAD,     *,        1990, 15
 CircEUlar-A, F ROAD,     *,        2050, 20
 CircEUlar-A, F ROAD,     *,        2110, 20
-CircEUlar-A, RAIL,       *,        1990, 30
-CircEUlar-A, RAIL,       *,        2110, 50
+CircEUlar-A, P RAIL,     *,        1990, 30
+CircEUlar-A, P RAIL,     *,        2110, 50
