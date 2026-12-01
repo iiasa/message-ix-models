@@ -90,10 +90,22 @@ c = Key("c::T")
 #: Shares of population with consumer group (`cg`) dimension.
 cg = Key("cg share:n-y-cg")
 
-#: Coordinates for indexing and selecting. Each refers to a :py:`dict[str, ...]` in
-#: which the keys are dimension IDs, and values are lists of (1 or more) coordinates
-#: along the respective dimension to index or select; or a single coord to select and
-#: also drop the respective dimension.
+#: Coordinates for indexing and selecting, for instance with
+#: :func:`genno.operator.select`. Each refers to a :py:`dict[str, ...]` in which the
+#: keys are dimension IDs, and values are either:
+#:
+#: 1. lists of (1 or more) coordinates along the respective dimension to index or
+#:    select; or
+#: 2. a single coord to select **and drop** the respective dimension.
+#:
+#: Some entries include:
+#:
+#: :py:`coord.scenario_label_A`, :py:`coord.scenario_label_B`:
+#:    These are the transport scenario label (see :attr:`~.Config.label`) tranformed
+#:    using some :class:`.Substitutions` from :data:`.LABEL_SUBS`. For instance,
+#:    :py:`coord.scenario_label_A` is the label transformed using :py:`LABEL_SUBS["A"]`.
+#:    These coordinates are used to select data for a single transport scenario from a
+#:    quantity with a ``scenario`` dimension and values for multiple scenarios.
 coord = Keys(
     c="coords:c:T",
     t="coords:t:T",

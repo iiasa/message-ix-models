@@ -335,9 +335,9 @@ class InputVehicle(ExoDataSource):
 class Lifetime(ExoDataSource):
     """Technical lifetime (maximum age) of vehicles.
 
-    Values are interpolated across the model horizon. In MESSAGE(V)-Transport, this
-    quantity had the additional dimension of driver_type, and values for t=LDV were 20
-    years for driver_type='average', 15 y for 'moderate', and 10 y for 'frequent'.
+    In MESSAGE(V)-Transport, this input quantity had the additional dimension
+    ``driver_type``. Values for t=LDV were 20 years for driver_type='average', 15 y for
+    'moderate', and 10 y for 'frequent'.
     """
 
     Options = ActivityVehicle.Options
@@ -356,6 +356,18 @@ class Lifetime(ExoDataSource):
         return load_file(self.path, dims=RENAME_DIMS | dict(scenario="scenario"))
 
     def transform(self, c: "Computer", base_key: Key) -> Key:
+        """Transform input data to :attr:`key`.
+
+        The following steps are applied:
+
+        1. |y| dimension: extrapolate to all periods.
+        2. |n| dimension: broadcast using :func:`.broadcast_wildcard2`.
+        3. ``scenario`` dimension: broadcast to all scenarios, then select using
+           :data:`LABEL_SUBS` set ‘B’.
+        4. |t| dimension: map from modes to individual technologies using
+           :data:`.key.map_t`.
+        """
+
         k = base_key
 
         # Interpolate on "y" dimension
@@ -597,10 +609,9 @@ class LoadFactorF(ExoDataSource):
     def transform(self, c: "Computer", base_key: Key) -> Key:
         """Transform data from the file.
 
-        1. Broadcast to "scenario::all" along the "scenario" dimension.
-        2. Select using :data:`.transport.key.coord.scenario_label_A`.
-        3. Extrapolate along the |y| dimension to all periods, including historical
-           periods.
+        1. ``scenario`` dimension: broadcast to "scenario::all", then select using
+           :data:`LABEL_SUBS` set ‘A’.
+        2. |y| dimension: extrapolate to all periods, including historical periods.
         """
         k = base_key
 
@@ -630,6 +641,12 @@ class LoadFactorLDV(MultiFile):
 
     @property
     def filename(self) -> str:
+        """Name of the input file.
+
+        The transport scenario label is transformed using :data:`LABEL_SUBS` set ‘A’.
+        In addition, "DIGSY-WORST-C" is mapped to "SSP_2024_{}" using the configured
+        SSP.
+        """
         assert self.options.config
 
         # For DIGSY-WORST-C, use the respective SSP
@@ -664,6 +681,10 @@ class PDT_CAP(MultiFile):
 
     @property
     def filename(self) -> str:
+        """Name of the input file.
+
+        The transport scenario label is transformed using :data:`LABEL_SUBS` set ‘A’.
+        """
         assert self.options.config
         return f"{LABEL_SUBS['A'](self.options.config.label)}.csv"
 
