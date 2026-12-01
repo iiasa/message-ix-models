@@ -54,7 +54,8 @@ def prepare_computer(c: "Computer") -> None:
     k.b = k.a * tuple("lny")
 
     # 't'echnology dimension: broadcast labels like "F ROAD" to full lists of techs
-    c.add(k.a[0], "call", "t::transport map", K.exo.constraint_dynamic)
+    # TODO Move into the ExoDataSource class
+    c.add(k.a[0], "call", K.map_t, K.exo.constraint_dynamic)
 
     # 'c'ommodity dimension: broadcast "*" values to full lists of transport commodities
     c.add(k.a[1], "call", "c::transport wildcard", k.a[0])

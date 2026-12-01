@@ -99,7 +99,7 @@ def capacity_factor(c: "Computer", mode: str) -> None:
 
     # Expand from "t" modes to all actual technologies
     # TODO Move this into ActivityVehicle
-    c.add(k.cf[0], "call", "t::transport map", K.exo.activity_vehicle[mode])
+    c.add(k.cf[0], "call", K.map_t, K.exo.activity_vehicle[mode])
 
     # Broadcast y → (yV, yA)
     # prev = c.add(k.cf[1], "mul", k.cf[0], k.bcast_y) # Using limited vintages
@@ -203,7 +203,7 @@ def stock(c: "Computer", mode: str, *, margin: float = 0.2) -> None:
     # - Multiply by exogenous technology shares.
     c.add(k.stock[0], "div", k.total_activity, k.load_factor)
     c.add(k.stock[1], "div", k.stock[0], K.exo.activity_vehicle[mode])
-    c.add(k.stock[2], "call", "t::transport map", k.stock[1])
+    c.add(k.stock[2], "call", K.map_t, k.stock[1])
     c.add(k.stock[3] / "y", "select", k.stock[2], "y0::coord", sums=True)
     c.add(k.stock, "mul", k.stock[3] / "y", K.exo.cap_share_t)
 

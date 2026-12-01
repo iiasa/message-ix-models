@@ -361,7 +361,7 @@ class Lifetime(ExoDataSource):
         c.add(k[2], "select", k[1], K.coord.scenario_label_B)
 
         # Expand from "t" modes to all actual technologies
-        c.add(k[3], "call", "t::transport map", k[2])
+        c.add(k[3], "call", K.map_t, k[2])
 
         # Convert to integer
         # NB This is required because the MESSAGEix GAMS implementation cannot handle
@@ -534,7 +534,7 @@ class InvestmentCost(MultiFile):
         k = base_key
 
         # 't'echnology dimension: broadcast labels like "F ROAD" to full lists of techs
-        c.add(k[0], "call", "t::transport map", k)
+        c.add(k[0], "call", K.map_t, k)
 
         # 'n' dimension: broadcast to all nodes
         c.add(k[1], "broadcast_wildcard2", k[0], K.n, dim=("n",))
