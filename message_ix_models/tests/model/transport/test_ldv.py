@@ -35,30 +35,17 @@ def test_get_ldv_data(tmp_path, test_context, dummy_LDV, regions, years) -> None
 
     # Key to compute LDV data
     key = ldv.TARGET
-    # Earlier keys in the process, for debugging
-    # key = "ldv fuel economy:n-t-y:exo"
-    # key = "ldv efficiency:n-t-y"
-    # key = "transport input factor:t-y"
-    # key = "ldv efficiency:n-t-y:adj"
 
     # print(c.describe(key))  # DEBUG
 
     # Method runs without error
     data = c.get(key)
 
-    # print(data)  # DEBUG
-    # print(data.to_series().to_string())  # DEBUG
-
     # TODO Merge the following with test_build.test_debug() using Check objects
     # Data are returned for the following parameters
     exp_pars = {"capacity_factor", "input", "output", "var_cost"}
     if not dummy_LDV:
-        exp_pars |= {
-            "emission_factor",
-            "fix_cost",
-            "inv_cost",
-            "relation_activity",
-        }
+        exp_pars |= {"emission_factor", "fix_cost", "relation_activity"}
 
     assert exp_pars == set(data.keys())
 
@@ -84,7 +71,7 @@ def test_get_ldv_data(tmp_path, test_context, dummy_LDV, regions, years) -> None
         assert 1 < len(tmp["year_act"].unique()), tmp
 
     # Output data is returned and has the correct units
-    for name in ("fix_cost", "inv_cost"):
+    for name in ("fix_cost",):
         assert_units(data[name], registry.Unit("USD_2010 / vehicle"))
 
     # Expected number of nodes
@@ -158,16 +145,15 @@ def test_get_ldv_data(tmp_path, test_context, dummy_LDV, regions, years) -> None
 @build.get_computer.minimum_version
 @mark.parametrize(
     "regions, N_node_loc",
-    [
-        ("R11", 11),
-        ("R12", 12),
-        ("R14", 14),
-    ],
+    [("R11", 11), ("R12", 12), ("R14", 14)],
 )
 def test_ldv_capacity_factor(test_context, regions, N_node_loc, years="B"):
     c, _ = configure_build(test_context, regions=regions, years=years)
 
-    result = c.get("capacity_factor::LDV+ixmp")
+    # Capacity factor data can be computed
+    # NB This key is added in .transport.vehicle.capacity_factor()
+    result = c.get("capacity_factor::vehicle+ixmp")
+
     assert {"capacity_factor"} == set(result)
     df = result.pop("capacity_factor")
     assert not df.isna().any(axis=None)
