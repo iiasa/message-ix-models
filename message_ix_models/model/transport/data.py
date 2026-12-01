@@ -133,12 +133,7 @@ LABEL_SUBS = dict(
 
 
 class ActivityVehicle(ExoDataSource):
-    """Activity (distance) per vehicle per year.
-
-    Values from :attr:`filename` are processed, including:
-
-    - Extrapolate along the |y| dimension to all periods, including historical periods.
-    """
+    """Activity (distance) per vehicle per year."""
 
     @dataclass
     class Options(BaseOptions):
@@ -160,6 +155,17 @@ class ActivityVehicle(ExoDataSource):
         return load_file(self.path, dims=RENAME_DIMS | dict(scenario="scenario"))
 
     def transform(self, c: "Computer", base_key: Key) -> Key:
+        """Transform input data to :attr:`key`.
+
+        The following steps are applied:
+
+        1. |n| dimension: broadcast to all nodes using :func:`.broadcast_wildcard2`.
+        2. ``scenario`` dimension: broadcast to all scenarios, then select using
+           :data:`LABEL_SUBS` set ‘C’.
+        3. |y| dimension: extrapolate to all periods.
+        4. |t| dimension: map from modes to individual technologies using
+           :data:`.key.map_t`.
+        """
         k = base_key
 
         # Convert units
@@ -173,9 +179,11 @@ class ActivityVehicle(ExoDataSource):
         c.add(k[2], "select", k[1], K.coord.scenario_label_C)
 
         # Interpolate on "y" dimension
-        c.add(self.key, "interpolate", k[2], "y::coords", **EXTRAPOLATE)
+        c.add(k[3], "interpolate", k[2], "y::coords", **EXTRAPOLATE)
 
-        # TODO Broadcast technology groups → individual technology IDs
+        # Expand from "t" modes to all actual technologies
+        c.add(self.key, "call", K.map_t, k[3])
+
         return self.key
 
 
