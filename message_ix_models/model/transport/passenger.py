@@ -158,7 +158,7 @@ def bound_activity_lo(c: Computer) -> None:
         rows: list[list] = []
         cols = ["n", "t", "c", "value"]
         for (n, modes, c), value in cfg.minimum_activity.items():
-            for m in ["2W", "BUS", "F ROAD"] if modes == "ROAD" else ["RAIL"]:  # type: ignore [comparison-overlap]
+            for m in ["2W", "BUS", "F ROAD"] if modes == "ROAD" else ["P RAIL"]:  # type: ignore [comparison-overlap]
                 m_idx = technologies.index(m)
                 rows.extend([n, t, c, value] for t in techs_for(technologies[m_idx], c))
 

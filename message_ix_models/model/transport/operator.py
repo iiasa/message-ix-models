@@ -368,7 +368,7 @@ EEI_TECH_MAP = {
     "Freight trains": "F RAIL",
     "Freight trucks": "F ROAD",
     "Motorcycles": "2W",
-    "Passenger trains": "RAIL",
+    "Passenger trains": "P RAIL",
 }
 
 

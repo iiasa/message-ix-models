@@ -25,13 +25,13 @@ def test_get_technology_groups(test_context: Context) -> None:
     t = get_technology_groups(config.spec)
 
     # Vehicle technologies for each mode are present
-    assert {"2W", "AIR", "BUS", "F RAIL", "F ROAD", "LDV", "RAIL"} < set(t)
+    assert {"2W", "AIR", "BUS", "F RAIL", "F ROAD", "LDV", "P RAIL"} < set(t)
 
     # Vehicle technologies for each service are present
     assert {"F", "P"} < set(t)
 
     # Service groups aggregate vehicle technologies for related modes
-    assert set(t["2W"] + t["AIR"] + t["BUS"] + t["LDV"] + t["RAIL"]) == set(t["P"])
+    assert set(t["2W"] + t["AIR"] + t["BUS"] + t["LDV"] + t["P RAIL"]) == set(t["P"])
     assert set(t["F RAIL"] + t["F ROAD"]) == set(t["F"])
 
     # All vehicle technologies

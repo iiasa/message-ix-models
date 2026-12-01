@@ -94,11 +94,11 @@ class Config(ConfigHelper):
     data_source: DataSourceConfig = field(default_factory=DataSourceConfig)
 
     #: Set of modes handled by demand projection. This list must correspond to groups
-    #: specified in the corresponding technology.yaml file.
+    #: specified in the corresponding :file:`technology.yaml` file.
     #:
-    #: .. todo:: Read directly from technology.yaml
+    #: .. todo:: Read directly from :file:`technology.yaml`
     demand_modes: list[str] = field(
-        default_factory=lambda: ["LDV", "2W", "AIR", "BUS", "RAIL"]
+        default_factory=lambda: ["LDV", "2W", "AIR", "BUS", "P RAIL"]
     )
 
     #: Include dummy ``demand`` data for testing and debugging.

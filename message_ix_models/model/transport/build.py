@@ -366,7 +366,7 @@ def add_structure(c: Computer) -> None:
       including "non-LDV".
     - ``t::transport modes 1``: same as ``t::transport modes 0`` except excluding
       "non-ldv".
-    - ``t::RAIL`` etc.: transport |t| in the "RAIL" mode/group as :class:`list` of
+    - ``t::P RAIL`` etc.: transport |t| in the "P RAIL" mode/group as :class:`list` of
       :class:`str`. See :func:`.get_technology_groups`.
     - ``t::transport RAIL`` etc.: :class:`dict` mapping "t" to the elements of
       ``t::RAIL``.
