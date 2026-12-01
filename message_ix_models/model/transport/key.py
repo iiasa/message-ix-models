@@ -27,6 +27,7 @@ __all__ = [
     "ldv_cny",
     "ldv_ny",
     "ldv_nycg",
+    "map_t",
     "mer_to_ppp",
     "ms",
     "n",
@@ -141,6 +142,11 @@ input = Keys(
 ldv_cny = Key("pdt ldv", "cny")
 ldv_ny = Key("pdt ldv", "ny")
 ldv_nycg = Key("pdt ldv") * cg
+
+#: Mapping from transport modes (e.g. ``F ROAD``) to each of the technologies that is
+#: a member of that mode.
+map_t = Key("map:t:T")
+
 ms = Key("mode share", "nty")
 
 #: Passenger distance travelled.

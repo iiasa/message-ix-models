@@ -486,18 +486,19 @@ def add_structure(c: Computer) -> None:
     ):
         tasks.append((k1, partial(broadcast_y_yv_ya, method=method), base, base))
 
-    # - Change each task from single-tuple form to (args, kwargs) with strict=True.
-    # - Add all to the Computer, making 2 passes.
-    c.add_queue(map(lambda t: (t, dict(strict=True)), tasks), max_tries=2, fail="raise")
+    # Change each task from single-tuple form to (args, kwargs) with strict=True.
+    tasks = [(t, dict(strict=True)) for t in tasks]
 
-    # MappingAdapter from transport technology group labels to individual technologies
-    c.add(
-        "t::transport map",
-        MappingAdapter.from_dicts,
-        "groups:t:T",
-        dims=("t",),
-        on_missing="raise",
+    # Further task(s) with keyword argument(s)
+    tasks.append(
+        (
+            (K.map_t, MappingAdapter.from_dicts, "groups:t:T"),
+            dict(dims=("t",), on_missing="raise", strict=True),
+        )
     )
+
+    # Add all to the Computer, making 2 passes.
+    c.add_queue(tasks, max_tries=2, fail="raise")
 
 
 @minimum_version("genno 1.28")
