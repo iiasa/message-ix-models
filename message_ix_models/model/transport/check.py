@@ -226,7 +226,6 @@ CHECKS: dict["KeyLike", tuple[Check, ...]] = {
                 "emission_factor",
                 "fix_cost",
                 "input",
-                "inv_cost",
                 "output",
                 "relation_activity",
                 "var_cost",

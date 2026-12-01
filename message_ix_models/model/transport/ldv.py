@@ -26,7 +26,7 @@ from . import util
 from .build import add_parameter_data
 from .data import MaybeAdaptR11Source
 from .emission import ef_for_input
-from .util import COMMON
+from .util import COMMON, EXTRAPOLATE
 
 if TYPE_CHECKING:
     from genno.types import AnyQuantity
@@ -61,11 +61,10 @@ class LDV(MaybeAdaptR11Source):
        "fix_cost", or "inv_cost"), "nodes", and "scenario".
     """
 
-    measures = {"inv_cost", "fuel economy", "fix_cost"}
+    measures = {"fuel economy", "fix_cost"}
 
     #: Names of expected files given :attr:`measure`.
     filename = {
-        "inv_cost": "ldv-inv_cost.csv",
         "fuel economy": "ldv-fuel-economy.csv",
         "fix_cost": "ldv-fix_cost.csv",
     }
@@ -143,14 +142,11 @@ def prepare_computer(c: Computer):
         c.apply(
             prepare_tech_econ,
             efficiency=k.eff[2],
-            inv_cost=Key("inv_cost:n-t-y:LDV+exo"),
             fix_cost=Key("fix_cost:n-t-y:LDV+exo"),
         )
 
 
-def prepare_tech_econ(
-    c: Computer, *, efficiency: Key, inv_cost: Key, fix_cost: Key
-) -> None:
+def prepare_tech_econ(c: Computer, *, efficiency: Key, fix_cost: Key) -> None:
     """Prepare `c` to calculate techno-economic parameters for LDVs.
 
     This prepares `k_target` to return a data structure with MESSAGE-ready data for the
@@ -201,12 +197,13 @@ def prepare_tech_econ(
         # Convert to target units and append to `TARGET`
         collect(par_name, convert_units, k_ixmp, "transport info")
 
-    ### Transform costs
-    kw = dict(fill_value="extrapolate")
-    for name, base in (("fix_cost", fix_cost), ("inv_cost", inv_cost)):
-        prev = c.add(f"{name}::LDV+0", "interpolate", base, "y::coords", kwargs=kw)
-        prev = c.add(f"{name}::LDV+1", "mul", prev, K.bcast_y.all)
-        collect(name, "as_message_df", prev, name=name, dims=DIMS, common=COMMON)
+    ### Transform fixed costs
+    # - Interpolate on the |y| dimension.
+    # - Broadcast from (y) to :math:`(y^V, y^A)` values.
+    fc = Key("fix_cost", (), "LDV")
+    prev = c.add(fc[0], "interpolate", fix_cost, "y::coords", **EXTRAPOLATE)
+    prev = c.add(fc[1], "mul", prev, K.bcast_y.all)
+    collect(fc.name, "as_message_df", prev, name=fc.name, dims=DIMS, common=COMMON)
 
     ### Compute CO₂ emissions factors
     # Extract the 'input' data frame
