@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Soft import-diversification penalty for bilateral gas trade.
+"""Soft import-diversification penalty for bilateral gas and oil trade.
 
 Without it, the LP sends each importer's gas through its single cheapest route (e.g.
-FSU pipelines supplying ~100% of WEU/EEU gas by 2060). This adds, for every importer
-j, exporter i, model year and tier k, a relation
+FSU pipelines supplying ~100% of WEU/EEU gas by 2060). This adds, for one fuel (see
+:data:`FUELS`) and every importer j, exporter i, model year and tier k, a relation
 
     ACT(i->j) - s_k * BASE(j) - SLACK(i, j, k) <= 0
 
-where ACT(i->j) is i's gas exports to j (pipeline + LNG routes) and BASE(j) is, with
-basis="imports" (default), j's total gas imports, or with basis="supply", j's total
-natural gas supply: domestic extraction + all gas imports - j's own gas exports.
+where ACT(i->j) is i's exports of the fuel to j (all its trade routes, e.g. pipeline
++ LNG for gas) and BASE(j) is, with basis="imports" (default), j's total imports of
+the fuel, or with basis="supply", j's total supply: domestic extraction + all
+imports - j's own exports.
 SLACK(i, j, k) is the activity of a slack technology with var_cost c_k, so every GWa
 that route i->j supplies above s_k of j's supply costs c_k (USD/kWa) relative to
 buying that GWa elsewhere. Tiers add up: above s_3 an extra GWa costs c_1 + c_2 + c_3.
@@ -19,7 +20,7 @@ Written out as relation_activity coefficients at node_rel = j (relation_upper = 
     i's routes to j:                1 - s_k
     other exporters' routes to j:   -s_k
     j's domestic extraction:        -s_k   (basis="supply" only)
-    j's own gas export routes:      +s_k   (basis="supply" only)
+    j's own export routes:          +s_k   (basis="supply" only)
     slack technology at j:          -1
 """
 import logging
@@ -33,39 +34,52 @@ log = logging.getLogger(__name__)
 # (threshold share, penalty in USD/kWa) per tier
 DEFAULT_TIERS = [(0.40, 25.0), (0.55, 50.0), (0.70, 100.0)]
 
-# Bilateral gas trade technologies: <prefix>_exp_<importer suffix>
-GAS_ROUTE_PREFIXES = ("gas_piped", "LNG_shipped")
-DOMESTIC_TEC_PATTERN = r"^gas_extr_\d+$"
+# Per fuel: bilateral trade technologies (<prefix>_exp_<importer suffix>) and the
+# domestic extraction technologies used by basis="supply". "oil" is crude; the oil
+# products have domestic=None (their domestic supply is refinery output, not
+# extraction), so they support basis="imports" only.
+FUELS = {
+    "gas": {"routes": ("gas_piped", "LNG_shipped"), "domestic": r"^gas_extr_\d+$"},
+    "oil": {"routes": ("crudeoil_piped", "crudeoil_shipped"),
+            "domestic": r"^oil_extr_\d+$"},
+    "foil": {"routes": ("foil_piped", "foil_shipped"), "domestic": None},
+    "loil": {"routes": ("loil_piped", "loil_shipped"), "domestic": None},
+}
 
-SLACK_COMMODITY = "gas_share_slack"
 SLACK_LEVEL = "dummy_slack"
+
+
+def _slack_commodity(fuel: str) -> str:
+    return f"{fuel}_share_slack"
 
 
 def _suffix(node: str) -> str:
     return node.split("_")[-1].lower()
 
 
-def _relation_name(exporter: str, importer: str, tier: int) -> str:
-    return f"gas_share_{_suffix(exporter)}_{_suffix(importer)}_t{tier}"
+def _relation_name(fuel: str, exporter: str, importer: str, tier: int) -> str:
+    return f"{fuel}_share_{_suffix(exporter)}_{_suffix(importer)}_t{tier}"
 
 
-def _slack_tec(exporter: str, tier: int) -> str:
-    return f"gas_share_slack_{_suffix(exporter)}_t{tier}"
+def _slack_tec(fuel: str, exporter: str, tier: int) -> str:
+    return f"{fuel}_share_slack_{_suffix(exporter)}_t{tier}"
 
 
-def _gas_tec_modes(scenario: message_ix.Scenario, years: list[int]) -> pd.DataFrame:
-    """(node_loc, technology, mode, year_act) of gas routes and domestic extraction.
+def _tec_modes(scenario: message_ix.Scenario, years: list[int], fuel: str) -> pd.DataFrame:
+    """(node_loc, technology, mode, year_act) of `fuel`'s routes and domestic extraction.
 
     Taken from the scenario's output parameter, so only technologies that exist are
     used. Adds `importer` (destination of a route, NaN for extraction) and `kind`.
     """
+    route_prefixes = tuple(f"{p}_exp_" for p in FUELS[fuel]["routes"])
+    # A pattern that matches nothing when the fuel has no domestic technologies
+    domestic_pattern = FUELS[fuel]["domestic"] or r"(?!)"
     techs = [t for t in scenario.set("technology")
-             if t.startswith(tuple(f"{p}_exp_" for p in GAS_ROUTE_PREFIXES))
-             or re.match(DOMESTIC_TEC_PATTERN, t)]
+             if t.startswith(route_prefixes) or re.match(domestic_pattern, t)]
     out = scenario.par("output", filters={"technology": techs, "year_act": years})
     out = out[["node_loc", "technology", "mode", "year_act", "node_dest"]].drop_duplicates()
 
-    is_route = ~out["technology"].str.match(DOMESTIC_TEC_PATTERN)
+    is_route = ~out["technology"].str.match(domestic_pattern)
     out["kind"] = "domestic"
     out.loc[is_route, "kind"] = "route"
     out["importer"] = None
@@ -78,25 +92,34 @@ def build_diversification(scenario: message_ix.Scenario,
                           tiers: list[tuple[float, float]] = DEFAULT_TIERS,
                           importers: list[str] | None = None,
                           basis: str = "imports",
+                          fuel: str = "gas",
                           ) -> dict[str, pd.DataFrame]:
     """Build the relation and slack-technology data (does not modify `scenario`).
 
     Args:
         tiers: (threshold share, penalty in USD/kWa).
-        importers: Nodes to apply it to. Default: every node with an incoming gas route.
-        basis: Denominator of the share. "imports": the importer's total gas imports.
-            "supply": imports + domestic extraction - the importer's own gas exports.
+        importers: Nodes to apply it to. Default: every node with an incoming route.
+        basis: Denominator of the share. "imports": the importer's total imports of
+            the fuel. "supply": imports + domestic extraction - the importer's exports.
+        fuel: A key of :data:`FUELS`: "gas", "oil" (crude), "foil" or "loil".
 
     Returns:
         Dict of parameter name -> data, plus "relation" and "technology" set members.
     """
     if basis not in ("imports", "supply"):
         raise ValueError(f"basis must be 'imports' or 'supply', not {basis!r}")
+    if fuel not in FUELS:
+        raise ValueError(f"fuel must be one of {sorted(FUELS)}, not {fuel!r}")
+    if basis == "supply" and FUELS[fuel]["domestic"] is None:
+        raise ValueError(f"basis='supply' is not available for {fuel!r} (no domestic "
+                         "extraction technologies); use basis='imports'")
     fmy = scenario.firstmodelyear
     years = sorted(int(y) for y in scenario.set("year") if int(y) >= fmy)
-    tm = _gas_tec_modes(scenario, years)
+    tm = _tec_modes(scenario, years, fuel)
     routes = tm[tm["kind"] == "route"]
     domestic = tm[tm["kind"] == "domestic"]
+    if routes.empty:
+        raise ValueError(f"No {fuel} trade routes {FUELS[fuel]['routes']} in the scenario")
 
     if importers is None:
         importers = sorted(routes["importer"].unique())
@@ -111,14 +134,15 @@ def build_diversification(scenario: message_ix.Scenario,
         exp_j = routes[routes["node_loc"] == j]
         for i in sorted(into_j["node_loc"].unique()):
             for k, (share, cost) in enumerate(tiers, start=1):
-                rel = _relation_name(i, j, k)
+                rel = _relation_name(fuel, i, j, k)
                 parts = [into_j.assign(value=lambda d: (d["node_loc"] == i) * 1.0 - share)]
                 if basis == "supply":
                     parts += [dom_j.assign(value=-share), exp_j.assign(value=share)]
                 df = pd.concat(parts)
                 df["relation"] = rel
                 rel_rows.append(df)
-                slack_rows.append(pd.DataFrame({"node_loc": j, "technology": _slack_tec(i, k),
+                slack_rows.append(pd.DataFrame({"node_loc": j,
+                                                "technology": _slack_tec(fuel, i, k),
                                                 "mode": "M1", "year_act": years,
                                                 "relation": rel, "value": -1.0, "cost": cost}))
 
@@ -150,7 +174,7 @@ def build_diversification(scenario: message_ix.Scenario,
     # Dummy output so MESSAGE creates ACT for the slack technology (as import_tracking
     # in NAM_boost); its balance is >= 0, so the surplus is harmless.
     output = message_ix.make_df("output", **common, node_dest=slack["node_loc"],
-                                commodity=SLACK_COMMODITY, level=SLACK_LEVEL,
+                                commodity=_slack_commodity(fuel), level=SLACK_LEVEL,
                                 time_dest="year", value=1.0, unit="GWa")
 
     return {
@@ -167,33 +191,39 @@ def add_import_diversification(scenario: message_ix.Scenario,
                                tiers: list[tuple[float, float]] = DEFAULT_TIERS,
                                importers: list[str] | None = None,
                                basis: str = "imports",
+                               fuel: str = "gas",
                                ) -> dict[str, pd.DataFrame]:
-    """Add the soft gas import-diversification penalty to `scenario` (unsolved).
+    """Add the soft import-diversification penalty for `fuel` to `scenario` (unsolved).
 
     See the module docstring for the formulation and `build_diversification` for the
     arguments. Returns the data that was added.
     """
-    data = build_diversification(scenario, tiers=tiers, importers=importers, basis=basis)
-    with scenario.transact("Add gas import diversification penalty"):
-        scenario.add_set("commodity", SLACK_COMMODITY)
+    data = build_diversification(scenario, tiers=tiers, importers=importers, basis=basis,
+                                 fuel=fuel)
+    with scenario.transact(f"Add {fuel} import diversification penalty"):
+        scenario.add_set("commodity", _slack_commodity(fuel))
         scenario.add_set("level", SLACK_LEVEL)
         scenario.add_set("technology", data["technology"])
         scenario.add_set("relation", data["relation"])
         for par in ["output", "var_cost", "relation_activity", "relation_upper"]:
             scenario.add_par(par, data[par])
 
-    log.info(f"Import diversification ({basis} basis): {len(data['relation'])} relations, "
+    log.info(f"{fuel} import diversification ({basis} basis): "
+             f"{len(data['relation'])} relations, "
              f"{len(data['relation_activity'])} relation_activity rows, tiers {tiers}")
     return data
 
 
-def diversification_slack(scenario: message_ix.Scenario) -> pd.DataFrame:
-    """Slack activity and penalty cost by importer, exporter, tier and year (solved).
+def diversification_slack(scenario: message_ix.Scenario,
+                          fuels: list[str] | None = None) -> pd.DataFrame:
+    """Slack activity and penalty cost by fuel, importer, exporter, tier, year (solved).
 
-    Use this to report the penalty separately from system costs.
+    Use this to report the penalty separately from system costs. `fuels` defaults to
+    all of :data:`FUELS`.
     """
+    prefixes = tuple(f"{f}_share_slack_" for f in (fuels or FUELS))
     act = scenario.var("ACT", filters={"technology": [
-        t for t in scenario.set("technology") if t.startswith("gas_share_slack_")]})
+        t for t in scenario.set("technology") if t.startswith(prefixes)]})
     if act.empty:
         return act
     cost = scenario.par("var_cost", filters={"technology": act["technology"].unique().tolist()})
@@ -201,8 +231,10 @@ def diversification_slack(scenario: message_ix.Scenario) -> pd.DataFrame:
     act = act.merge(cost[["node_loc", "technology", "year_act", "value"]],
                     on=["node_loc", "technology", "year_act"], how="left")
     act["penalty"] = act["lvl"] * act["value"]
-    m = act["technology"].str.extract(r"gas_share_slack_(\w+)_t(\d+)")
-    act["exporter"] = "R12_" + m[0].str.upper()
-    act["tier"] = m[1].astype(int)
+    m = act["technology"].str.extract(r"^([a-z]+)_share_slack_(\w+)_t(\d+)$")
+    act["fuel"] = m[0]
+    act["exporter"] = "R12_" + m[1].str.upper()
+    act["tier"] = m[2].astype(int)
     return act.rename(columns={"node_loc": "importer", "lvl": "slack_gwa"})[
-        ["importer", "exporter", "tier", "year_act", "slack_gwa", "value", "penalty"]]
+        ["fuel", "importer", "exporter", "tier", "year_act", "slack_gwa", "value",
+         "penalty"]]

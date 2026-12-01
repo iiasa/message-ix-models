@@ -110,16 +110,40 @@ constrained_tec:
   - loil_piped
   - loil_shipped
 
-# GAS IMPORT DIVERSIFICATION (soft penalty; see import_diversification.py)
-# Each GWa an exporter supplies above `share` of an importer's gas imports costs
-# `cost` (USD/kWa, same unit as var_cost); tiers add up.
+# IMPORT DIVERSIFICATION (soft penalty, per fuel; see import_diversification.py)
+# Each GWa an exporter supplies above `share` of an importer's imports of the fuel
+# costs `cost` (USD/kWa, same unit as var_cost); tiers add up.
+# gas: gas_piped + LNG_shipped; oil: crudeoil_piped + crudeoil_shipped (crude);
+# foil / loil: <product>_piped + <product>_shipped (basis: imports only)
 import_diversification:
-  enabled: true
-  basis: imports  # or "supply": imports + domestic extraction - own exports
-  tiers:
-    - {share: 0.40, cost: 25}
-    - {share: 0.55, cost: 50}
-    - {share: 0.70, cost: 100}
+  gas:
+    enabled: true
+    basis: imports  # or "supply": imports + domestic extraction - own exports
+    tiers:
+      - {share: 0.40, cost: 25}
+      - {share: 0.55, cost: 50}
+      - {share: 0.70, cost: 100}
+  oil:
+    enabled: true
+    basis: imports
+    tiers:
+      - {share: 0.40, cost: 25}
+      - {share: 0.55, cost: 50}
+      - {share: 0.70, cost: 100}
+  foil:
+    enabled: true
+    basis: imports  # "supply" not available for products
+    tiers:
+      - {share: 0.40, cost: 25}
+      - {share: 0.55, cost: 50}
+      - {share: 0.70, cost: 100}
+  loil:
+    enabled: true
+    basis: imports  # "supply" not available for products
+    tiers:
+      - {share: 0.40, cost: 25}
+      - {share: 0.55, cost: 50}
+      - {share: 0.70, cost: 100}
 
 # SENSITIVITY SCENARIOS
 restriction:

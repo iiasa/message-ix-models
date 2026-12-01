@@ -248,11 +248,11 @@ def bilateralize_scenario(project_name, config_name, scenario, target_scenario =
         lng_chain_costs: If True (default), add liquefaction (LNG_prod) and
             regasification (LNG_regas) var_cost and raise the LNG tanker var_cost,
             uniformly across regions (see :func:`.lng_chain_costs.add_lng_chain_costs`).
-        import_diversification: If True (default), add the soft gas import-
-            diversification penalty, with tiers and basis from the config's
-            ``import_diversification`` block (see
-            :func:`.import_diversification.add_import_diversification`). Skipped if
-            that block has ``enabled: false``.
+        import_diversification: If True (default), add the soft import-
+            diversification penalty for each fuel (gas, oil, foil, loil) in the config's
+            ``import_diversification`` block, with that fuel's tiers and basis (see
+            :func:`.import_diversification.add_import_diversification`). A fuel is
+            skipped if its block has ``enabled: false``.
         **contract_kwargs: Passed to :func:`.lt_contracts.add_contract_bounds`, e.g.
             ``contract_share`` (default 0.9).
     """
@@ -386,12 +386,17 @@ def bilateralize_scenario(project_name, config_name, scenario, target_scenario =
         add_contract_bounds(out_scenario, **contract_kwargs)
 
     div_config = config.get("import_diversification") or {}
-    if import_diversification and div_config.get("enabled", True):
-        tiers = [(float(t["share"]), float(t["cost"])) for t in div_config.get("tiers", [])] \
-            or DEFAULT_TIERS
-        basis = div_config.get("basis", "imports")
-        print(f"Add gas import diversification penalty ({basis} basis, tiers {tiers})")
-        add_import_diversification(out_scenario, tiers=tiers, basis=basis)
+    if "tiers" in div_config or "enabled" in div_config:
+        div_config = {"gas": div_config}  # old single-fuel (gas) layout
+    for fuel, fuel_config in div_config.items():
+        fuel_config = fuel_config or {}
+        if not (import_diversification and fuel_config.get("enabled", True)):
+            continue
+        tiers = [(float(t["share"]), float(t["cost"]))
+                 for t in fuel_config.get("tiers", [])] or DEFAULT_TIERS
+        basis = fuel_config.get("basis", "imports")
+        print(f"Add {fuel} import diversification penalty ({basis} basis, tiers {tiers})")
+        add_import_diversification(out_scenario, tiers=tiers, basis=basis, fuel=fuel)
 
     print("Solve scenario")
     out_scenario.solve(quiet=False, model="MESSAGE",
