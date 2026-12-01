@@ -272,10 +272,10 @@ CHECKS: dict["KeyLike", tuple[Check, ...]] = {
             }
         ),
     ),
-    # Contains data for individual BUS technologies
-    "capacity_factor::P ex LDV+ixmp": (HasCoords({"technology": ["ICE_H_bus"]}),),
-    # Contains data for individual F RAIL technologies
-    "capacity_factor::F+ixmp": (HasCoords({"technology": ["f rail electr"]}),),
+    # Contains data for individual technologies in the modes BUS and F RAIL
+    "capacity_factor::vehicle+ixmp": (
+        HasCoords({"technology": ["f rail electr", "ICE_H_bus"]}),
+    ),
     "historical_new_capacity::LDV+ixmp": (HasUnits("million * v / a"),),
     "input::vehicle+ixmp": (
         # Includes data for historical vintages operating within the model time horizon

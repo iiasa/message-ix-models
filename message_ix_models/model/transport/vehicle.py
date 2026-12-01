@@ -28,8 +28,7 @@ log = logging.getLogger(__name__)
 #: quantities.
 DIMS = util.DIMS | dict(node_loc="n", node_dest="n", node_origin="n")
 
-#: Modes or groups of modes to handle in :func:`.prepare_computer`,
-#: :func:`capacity_factor`, and :func:`stock`.
+#: Modes or groups of modes to handle in :func:`.prepare_computer` and :func:`stock`.
 MODE = ["F", "P ex LDV", "LDV"]
 
 # Shorthand
@@ -47,26 +46,15 @@ def prepare_computer(c: "Computer") -> None:
     collect.computer = c  # Connect `collect` to `c`
     add_parameter_data(__name__, TARGET)  # Add all parameter data to the build
 
-    context = c.graph["context"]
-    techs = context.transport.spec.add.set["technology"]
-    k = K.exo.activity_vehicle
-
-    for mode in MODE:
-        # Select only the "t" dimension coords according to `mode`
-        mode_code = techs[techs.index(mode)]
-        modes = ["LDV"] if mode == "LDV" else list(map(str, mode_code.child))
-
-        # One of the sums is used in .disutility.prepare_computer()
-        c.add(k[mode], "select", k, indexers={"t": modes}, sums=True)
-
-        # Further operations based on k[mode]
-        capacity_factor(c, mode)
-        stock(c, mode)
-
-    # Data for ``input`` and ``output``
+    # Prepare data for MESSAGE parameters ``input``, ``output``, and ``capacity_factor``
+    capacity_factor(c)
     input_output(c)
 
-    # Add data for MESSAGE parameter ``inv_cost``
+    # Add separate stock calculations per mode
+    for mode in MODE:
+        stock(c, mode)
+
+    # Prepare data for MESSAGE parameter ``inv_cost``
     ic = "inv_cost"
     dims = util.DIMS | dict(node_loc="n", year_vtg="y")
     # Convert to MESSAGE data structure
@@ -74,7 +62,7 @@ def prepare_computer(c: "Computer") -> None:
         f"{ic}::vehicle", "as_message_df", K.exo.inv_cost, name=ic, dims=dims, common={}
     )
 
-    # Add data for MESSAGE parameter ``technical_lifetime``
+    # Prepare data for MESSAGE parameter ``technical_lifetime``
     tl = "technical_lifetime"
     # Convert to MESSAGE data structure
     dims = DIMS | dict(year_vtg="y")
@@ -88,25 +76,23 @@ def prepare_computer(c: "Computer") -> None:
     # c[stock_total] = "mul", exo.stock_cap, pop
 
 
-def capacity_factor(c: "Computer", mode: str) -> None:
+def capacity_factor(c: "Computer") -> None:
     """Add data for MESSAGE parameter ``capacity_factor``."""
     cf = "capacity_factor"
-    k = Keys(
-        cf=Key(cf, K.exo.activity_vehicle.dims, mode),
-        bcast_y=f"broadcast:y-yv-ya:{cf}+{mode}",
-        coords_y=f"coords:yv:{cf}+{mode}",
-    )
-
-    # Expand from "t" modes to all actual technologies
-    # TODO Move this into ActivityVehicle
-    c.add(k.cf[0], "call", K.map_t, K.exo.activity_vehicle[mode])
+    k = Key(cf, (), "vehicle")
 
     # Broadcast y → (yV, yA)
-    # prev = c.add(k.cf[1], "mul", k.cf[0], k.bcast_y) # Using limited vintages
-    prev = c.add(k.cf[1], "mul", k.cf[0], K.bcast_y.all)  # Using all vintages
+    #
+    # Using limited vintages
+    # TODO To enable this, compute a k.bcast_y that includes a limited set of (yV, yA)
+    #      according to the maximum lifetime across technologies.
+    # prev = c.add(k.cf[1], "mul", k.cf[0], k.bcast_y)
+
+    # Using all vintages
+    prev = c.add(k[0], "mul", K.exo.activity_vehicle, K.bcast_y.all)
 
     # Convert to MESSAGE data structure
-    collect(f"{cf}::{mode}", "as_message_df", prev, name=cf, dims=DIMS, common=COMMON)
+    collect(str(k), "as_message_df", prev, name=cf, dims=DIMS, common=COMMON)
 
 
 def input_output(c: "Computer") -> None:
@@ -196,14 +182,14 @@ def stock(c: "Computer", mode: str, *, margin: float = 0.2) -> None:
     # - Age of vehicles as of the model base period
     k.total_activity, k.load_factor, k.age = STOCK_KEYS[mode]
 
-    # - Divide total activity by (1) load factor and (2) annual driving distance per
-    #   vehicle to obtain implied stock.
+    # - Divide total activity by load factor to obtain vehicle-distance.
     # - Replace t = {F RAIL, F ROAD, LDV, ...} with coords for individual techs.
+    # - Further divide by annual driving distance per vehicle to obtain implied stock.
     # - Select only the base-period value.
     # - Multiply by exogenous technology shares.
     c.add(k.stock[0], "div", k.total_activity, k.load_factor)
-    c.add(k.stock[1], "div", k.stock[0], K.exo.activity_vehicle[mode])
-    c.add(k.stock[2], "call", K.map_t, k.stock[1])
+    c.add(k.stock[1], "call", K.map_t, k.stock[0])
+    c.add(k.stock[2], "div", k.stock[1], K.exo.activity_vehicle)
     c.add(k.stock[3] / "y", "select", k.stock[2], "y0::coord", sums=True)
     c.add(k.stock, "mul", k.stock[3] / "y", K.exo.cap_share_t)
 
