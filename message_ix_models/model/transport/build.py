@@ -131,7 +131,7 @@ def debug_multi(context: Context, *paths: Path) -> None:
 def add_exogenous_data(c: Computer, info: ScenarioInfo) -> None:
     """Add exogenous data to `c` that mocks data coming from an actual Scenario.
 
-    The specific quantities added are:
+    The specific quantities added include:
 
     - ``GDP:n-y``, from GEA, SSP, or SHAPE data; see :func:`.gdp_pop`.
     - ``PRICE_COMMODITY:n-c-y``, currently mocked based on the shape of ``GDP:n-y``
@@ -141,6 +141,8 @@ def add_exogenous_data(c: Computer, info: ScenarioInfo) -> None:
 
     - ``MERtoPPP:n-y``, from :file:`mer-to-ppp.csv`. If ``context.model.regions`` is
       “R14”, data are adapted from R11 using :obj:`.adapt_R11_R14`.
+    - All of the :class:`ExoDataSource` subclasses from :mod:`.transport.data`, via
+      their :meth:`~.ExoDataSource.add_tasks` methods.
 
     See also
     --------
