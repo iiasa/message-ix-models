@@ -95,12 +95,12 @@ and it is the extraction cost curves rather than the volumes that differ.
      - 44.6
    * - Crude oil, conventional
      - 14.7
-     - 11.4
-     - 26.2
+     - 2.0
+     - 16.7
    * - Crude oil, unconventional
      - 3.0
-     - 14.0
-     - 16.9
+     - 23.5
+     - 26.5
    * - Natural gas, conventional
      - 16.8
      - 20.5
@@ -115,9 +115,9 @@ Hard coal and lignite together amount to about 460 ZJ,
 roughly four fifths of a total fossil resource base of about 570 ZJ,
 and almost all of it sits in the resource rather than the reserve category.
 Oil is the scarcest fossil fuel,
-with 26 ZJ of conventional and 17 ZJ of unconventional crude oil,
+with 17 ZJ of conventional and 26 ZJ of unconventional crude oil,
 and it is the only fuel for which reserves make up more than half of the conventional endowment.
-Natural gas is more abundant than oil in both categories,
+Natural gas is more abundant than oil overall,
 with 37 ZJ conventional and 25 ZJ unconventional,
 the latter almost entirely in the resource category.
 
@@ -142,7 +142,7 @@ with only a few regions dominating the reserves.
 Over 40% of conventional oil reserves are found in the Middle East and North Africa,
 and about a third of conventional gas in Russia and the Former Soviet Union states.
 The situation is different for unconventional oil,
-of which North and Latin America together hold close to three quarters.
+of which North and Latin America together hold more than half.
 Unconventional gas is distributed more evenly than any other fossil category,
 with North America holding the largest share at roughly one fifth.
 Coal reserves are spread more evenly than conventional oil and gas,
