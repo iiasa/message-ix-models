@@ -211,13 +211,13 @@ def test_ffill():
     # TODO test some specific values
 
 
-@pytest.mark.parametrize("path", _actual_package_data.rglob("*.yaml"))
-def test_load_package_data(path):
+@pytest.mark.parametrize("path", tuple(_actual_package_data.rglob("*.yaml")))
+def test_load_package_data(path) -> None:
     """Existing package data can be loaded."""
     load_package_data(*path.relative_to(_actual_package_data).parts)
 
 
-def test_load_package_data_twice(caplog):
+def test_load_package_data_twice(caplog: pytest.LogCaptureFixture) -> None:
     """Loading the same data twice logs a message."""
     caplog.set_level(logging.DEBUG, logger="message_ix_models")
     load_package_data("node", "R11")
@@ -225,7 +225,7 @@ def test_load_package_data_twice(caplog):
     assert "'node R11' already loaded; skip" in caplog.messages
 
 
-def test_load_package_data_invalid():
+def test_load_package_data_invalid() -> None:
     """load_package_data() raises an exception for an unsupported file type."""
     with pytest.raises(ValueError):
         load_package_data("test.xml")
