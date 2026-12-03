@@ -12,10 +12,15 @@ mp = ixmp.Platform(sys.argv[1] if len(sys.argv) > 1 else "localdb")
 PAIRS = [("baseline_DEFAULT", "NPi2030"), ("baseline_bilateral", "NPi2030_bilateral")]
 
 # Which versions are the defaults, and where did they come from?
-for name in sorted({s for p in PAIRS for s in p}):
+names = sorted({s for p in PAIRS for s in p})
+sl = mp.scenario_list(default=True, model="fuel_security")
+sl = sl[sl["scenario"].isin(names)].set_index("scenario")
+for name in names:
     s = message_ix.Scenario(mp, "fuel_security", name)
+    row = sl.loc[name] if name in sl.index else {}
     print(f"{name:22s} v{s.version:<4d} fmy={s.firstmodelyear} "
-          f"solved={s.has_solution()} ann={s.annotation!r}")
+          f"solved={s.has_solution()} created={row.get('create_date')} "
+          f"ann={row.get('annotation')!r}")
 
 for base_name, pol_name in PAIRS:
     b = message_ix.Scenario(mp, "fuel_security", base_name)
