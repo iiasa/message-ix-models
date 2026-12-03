@@ -28,12 +28,12 @@ sl = sl[sl["scenario"].isin(names)].set_index("scenario")
 for name in names:
     row = sl.loc[name] if name in sl.index else {}
     print(f"{name:22s} default v{row.get('version')} "
-          f"locked={row.get('is_locked')} created={row.get('create_date')}")
+          f"locked={row.get('is_locked')} lock_date={row.get('lock_date')} created={row.get('cre_date')}")
     s = load(name)
     if s is None:
         continue
     print(f"{name:22s} v{s.version:<4d} fmy={s.firstmodelyear} "
-          f"solved={s.has_solution()} created={row.get('create_date')} "
+          f"solved={s.has_solution()} created={row.get('cre_date')} "
           f"ann={row.get('annotation')!r}")
 
 for base_name, pol_name in PAIRS:
