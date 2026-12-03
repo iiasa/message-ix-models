@@ -5,13 +5,13 @@
 # Unit: years
 #
 node,     technology, year, value
-R12_AFR,  ELC_100,    2020, 1
+R12_AFR,  ELC_100,    2020, 3
 R12_AFR,  HFC_ptrp,   2020, 10
 R12_AFR,  IAHe_ptrp,  2020, 10
 R12_AFR,  IAHm_ptrp,  2020, 10
 R12_AFR,  ICAe_ffv,   2020, 10
 R12_AFR,  ICAm_ptrp,  2020, 10
-R12_AFR,  ICE_conv,   2020, 6
+R12_AFR,  ICE_conv,   2020, 5
 R12_AFR,  ICE_L_ptrp, 2020, 10
 R12_AFR,  ICE_nga,    2020, 10
 R12_AFR,  ICH_chyb,   2020, 10
