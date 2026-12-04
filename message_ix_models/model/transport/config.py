@@ -14,12 +14,12 @@ from message_ix_models.util import package_data_path, short_hash
 from message_ix_models.util.config import ConfigHelper
 from message_ix_models.util.sdmx import AnnotationsMixIn, StructureFactory
 
-from .policy import ExogenousEmissionPrice, TaxEmission
-
 if TYPE_CHECKING:
     from sdmx.model import common
 
     from message_ix_models.tools.policy import Policy
+
+    from .policy import ExogenousEmissionPrice
 
 
 log = logging.getLogger(__name__)
@@ -94,11 +94,11 @@ class Config(ConfigHelper):
     data_source: DataSourceConfig = field(default_factory=DataSourceConfig)
 
     #: Set of modes handled by demand projection. This list must correspond to groups
-    #: specified in the corresponding technology.yaml file.
+    #: specified in the corresponding :file:`technology.yaml` file.
     #:
-    #: .. todo:: Read directly from technology.yaml
+    #: .. todo:: Read directly from :file:`technology.yaml`
     demand_modes: list[str] = field(
-        default_factory=lambda: ["LDV", "2W", "AIR", "BUS", "RAIL"]
+        default_factory=lambda: ["LDV", "2W", "AIR", "BUS", "P RAIL"]
     )
 
     #: Include dummy ``demand`` data for testing and debugging.
@@ -173,7 +173,7 @@ class Config(ConfigHelper):
     modules: list[str] = field(
         default_factory=lambda: (
             "data groups demand constraint freight ikarus ldv other passenger vehicle "
-            "disutility policy"
+            "emission disutility policy"
         ).split()
     )
 
@@ -486,9 +486,11 @@ class ScenarioCodeAnnotations(AnnotationsMixIn):
 
     @classmethod
     def from_obj(cls, obj, globals=None):
+        from . import policy
+
         globals = (globals or {}) | dict(
-            TaxEmission=TaxEmission,
-            ExogenousEmissionPrice=ExogenousEmissionPrice,
+            TaxEmission=policy.TaxEmission,
+            ExogenousEmissionPrice=policy.ExogenousEmissionPrice,
         )
         return super().from_obj(obj, globals=globals)
 
@@ -527,6 +529,8 @@ class CL_SCENARIO(StructureFactory["common.Codelist"]):
         from message_ix_models.project.digsy.structure import CL_SCENARIO_DIGSY
         from message_ix_models.project.edits.structure import CL_SCENARIO_EDITS_MCE
         from message_ix_models.util.sdmx import read
+
+        from .policy import TaxEmission
 
         # Other data structures
         cl_ssp_2024 = read("ICONICS:SSP(2024)")
@@ -620,7 +624,7 @@ class CL_SCENARIO(StructureFactory["common.Codelist"]):
 
 def iter_price_emission(
     regions: str, ssp_or_led: str
-) -> Iterator[tuple[ExogenousEmissionPrice, str]]:
+) -> Iterator[tuple["ExogenousEmissionPrice", str]]:
     """Iterate over available data in :file:`transport/{regions}/price-emission/`.
 
     Yields 2-tuple, similar to :meth:`.ScenarionInfo.from_path`:
@@ -631,6 +635,7 @@ def iter_price_emission(
     Only files with paths/model names containing ``SSP{ssp_or_led}`` are returned; all
     others are skipped.
     """
+    from .policy import ExogenousEmissionPrice
     # TODO Integrate some or all of this functionality with the PRICE_EMISSION class
 
     base_dir = package_data_path("transport", regions, "price-emission")

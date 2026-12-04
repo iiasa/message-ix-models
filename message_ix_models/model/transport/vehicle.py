@@ -14,6 +14,7 @@ from message_ix_models.util.genno import Collector
 
 from . import key as K
 from . import util
+from .build import add_parameter_data
 from .util import COMMON
 
 if TYPE_CHECKING:
@@ -27,57 +28,41 @@ log = logging.getLogger(__name__)
 #: quantities.
 DIMS = util.DIMS | dict(node_loc="n", node_dest="n", node_origin="n")
 
-#: Modes or groups of modes to handle in :func:`.prepare_computer`,
-#: :func:`capacity_factor`, and :func:`stock`.
+#: Modes or groups of modes to handle in :func:`.prepare_computer` and :func:`stock`.
 MODE = ["F", "P ex LDV", "LDV"]
 
 # Shorthand
 Vi = "vehicle+ixmp"
 
-#: Target key that collects all data generated in this module.
+#: Key for a task that collects all data generated in this module.
 TARGET = f"transport::{Vi}"
 
-
+#: Collect parameter data in `TARGET`.
 collect = Collector(TARGET, "{}+ixmp".format)
 
 
 def prepare_computer(c: "Computer") -> None:
-    # Collect data in `TARGET` and connect to the "add transport data" key
-    collect.computer = c
-    c.add("transport_data", __name__, key=TARGET)
+    """Prepare `c` to calculate and add data for transport vehicles."""
+    collect.computer = c  # Connect `collect` to `c`
+    add_parameter_data(__name__, TARGET)  # Add all parameter data to the build
 
-    context = c.graph["context"]
-    techs = context.transport.spec.add.set["technology"]
-    k = K.exo.activity_vehicle
-
-    for mode in MODE:
-        # Select only the "t" dimension coords according to `mode`
-        mode_code = techs[techs.index(mode)]
-        modes = ["LDV"] if mode == "LDV" else list(map(str, mode_code.child))
-
-        # One of the sums is used in .disutility.prepare_computer()
-        c.add(k[mode], "select", k, indexers={"t": modes}, sums=True)
-
-        # Further operations based on k[mode]
-        capacity_factor(c, mode)
-        stock(c, mode)
-
-    # Data for ``input`` and ``output``
+    # Prepare data for MESSAGE parameters ``input``, ``output``, and ``capacity_factor``
+    capacity_factor(c)
     input_output(c)
 
-    # Add data for MESSAGE parameter ``inv_cost``
+    # Add separate stock calculations per mode
+    for mode in MODE:
+        stock(c, mode)
+
+    # Prepare data for MESSAGE parameter ``inv_cost``
     ic = "inv_cost"
+    dims = util.DIMS | dict(node_loc="n", year_vtg="y")
     # Convert to MESSAGE data structure
     collect(
-        f"{ic}::vehicle",
-        "as_message_df",
-        K.exo.inv_cost,
-        name=ic,
-        dims=util.DIMS,
-        common={},
+        f"{ic}::vehicle", "as_message_df", K.exo.inv_cost, name=ic, dims=dims, common={}
     )
 
-    # Add data for MESSAGE parameter ``technical_lifetime``
+    # Prepare data for MESSAGE parameter ``technical_lifetime``
     tl = "technical_lifetime"
     # Convert to MESSAGE data structure
     dims = DIMS | dict(year_vtg="y")
@@ -91,25 +76,23 @@ def prepare_computer(c: "Computer") -> None:
     # c[stock_total] = "mul", exo.stock_cap, pop
 
 
-def capacity_factor(c: "Computer", mode: str) -> None:
+def capacity_factor(c: "Computer") -> None:
     """Add data for MESSAGE parameter ``capacity_factor``."""
     cf = "capacity_factor"
-    k = Keys(
-        cf=Key(cf, K.exo.activity_vehicle.dims, mode),
-        bcast_y=f"broadcast:y-yv-ya:{cf}+{mode}",
-        coords_y=f"coords:yv:{cf}+{mode}",
-    )
-
-    # Expand from "t" modes to all actual technologies
-    # TODO Move this into ActivityVehicle
-    c.add(k.cf[0], "call", "t::transport map", K.exo.activity_vehicle[mode])
+    k = Key(cf, (), "vehicle")
 
     # Broadcast y → (yV, yA)
-    # prev = c.add(k.cf[1], "mul", k.cf[0], k.bcast_y) # Using limited vintages
-    prev = c.add(k.cf[1], "mul", k.cf[0], K.bcast_y.all)  # Using all vintages
+    #
+    # Using limited vintages
+    # TODO To enable this, compute a k.bcast_y that includes a limited set of (yV, yA)
+    #      according to the maximum lifetime across technologies.
+    # prev = c.add(k.cf[1], "mul", k.cf[0], k.bcast_y)
+
+    # Using all vintages
+    prev = c.add(k[0], "mul", K.exo.activity_vehicle, K.bcast_y.all)
 
     # Convert to MESSAGE data structure
-    collect(f"{cf}::{mode}", "as_message_df", prev, name=cf, dims=DIMS, common=COMMON)
+    collect(str(k), "as_message_df", prev, name=cf, dims=DIMS, common=COMMON)
 
 
 def input_output(c: "Computer") -> None:
@@ -127,10 +110,12 @@ def input_output(c: "Computer") -> None:
     k = Key("input", NTY, "vehicle")
 
     # Concatenate data from (a) file (InputVehicle.key) and (b) IEA Future of Trucks
-    c.add(k[0], "concat", InputVehicle.key, "energy intensity of VDT:n-t")
+    prev = c.add(k[0], "concat", InputVehicle.key, "energy intensity of VDT:n-t")
 
     # Broadcast over dimensions (c, l, y, yv, ya)
-    prev = c.add(k[1], "mul", k[0], K.bcast_tcl.input, K.bcast_y.all)
+    prev = c.add(k, "mul", k[0], K.bcast_tcl.input, K.bcast_y.all)
+    # Check that the resulting key is the same as expected in .key.input
+    assert prev == K.input.vehicle * "y"
 
     # Convert to MESSAGE data structure; add to `target`
     collect(
@@ -151,10 +136,10 @@ def input_output(c: "Computer") -> None:
     # Convert to MESSAGE data structure
     prev = c.add(k[2], "as_message_df", prev, name="output", dims=DIMS, common=COMMON)
     # Reduce entries to a diagonal band
-    prev = c.add(k[3], "yv_ya_banded", prev, "y0", diff=30)
+    c.add(k, "yv_ya_banded", prev, "y0", diff=30)
     # Convert units; add to `TARGET`
     # TODO convert_units appears to have no effect; check and adjust/remove
-    collect("output::vehicle", convert_units, prev, "transport info")
+    collect("output::vehicle", convert_units, k, "transport info")
 
 
 #: 3-:class:`tuple` of keys for each :data:`MODE`:
@@ -184,28 +169,27 @@ def stock(c: "Computer", mode: str, *, margin: float = 0.2) -> None:
     """
     info: "ScenarioInfo" = c.graph["context"].transport.base_model_info
 
+    # Keys specific to this `mode`
     k = Keys(
         stock=f"stock:n-t-y:{mode}",
         sales_nty=f"sales:n-t-y:{mode}",
         sales=f"sales:nl-t-yv:{mode}",
     )
 
-    # Retrieve starting keys specific to `mode`
+    # Retrieve starting keys specific to `mode`:
     # - Total activity
-    # - Load factor
+    # - Load factor (occupancy)
     # - Age of vehicles as of the model base period
     k.total_activity, k.load_factor, k.age = STOCK_KEYS[mode]
 
-    # - Divide total activity by (1) annual driving distance per vehicle and (2) load
-    #   factor (occupancy) to obtain implied stock.
-    # - Correct units: "load factor ldv:n-y" is dimensionless, should be
-    #   passenger/vehicle
+    # - Divide total activity by load factor to obtain vehicle-distance.
     # - Replace t = {F RAIL, F ROAD, LDV, ...} with coords for individual techs.
+    # - Further divide by annual driving distance per vehicle to obtain implied stock.
     # - Select only the base-period value.
     # - Multiply by exogenous technology shares.
-    c.add(k.stock[0], "div", k.total_activity, K.exo.activity_vehicle[mode])
-    c.add(k.stock[1], "div", k.stock[0], k.load_factor)
-    c.add(k.stock[2], "call", "t::transport map", k.stock[1])
+    c.add(k.stock[0], "div", k.total_activity, k.load_factor)
+    c.add(k.stock[1], "call", K.map_t, k.stock[0])
+    c.add(k.stock[2], "div", k.stock[1], K.exo.activity_vehicle)
     c.add(k.stock[3] / "y", "select", k.stock[2], "y0::coord", sums=True)
     c.add(k.stock, "mul", k.stock[3] / "y", K.exo.cap_share_t)
 
@@ -227,10 +211,6 @@ def stock(c: "Computer", mode: str, *, margin: float = 0.2) -> None:
     # Convert units
     c.add(k.sales[0], "convert_units", k.sales, units="million * vehicle / year")
 
-    # historical_new_capacity: select only data prior to y₀
-    kw: dict[str, Any] = dict(common={}, dims=util.DIMS, name="historical_new_capacity")
-    # Select only data prior to y₀
-    c.add(k.sales[1], "select", k.sales[0], K.coord.yv_hist)
     # Adjust for MESSAGE representation of historical capacity.
     # - sales_fraction_annual(), above, assigns some historical new capacity to vintages
     #   that are beyond the technical_lifetime. For example, some vintages may be >20
@@ -238,17 +218,22 @@ def stock(c: "Computer", mode: str, *, margin: float = 0.2) -> None:
     # - MESSAGE considers these older vintages past end-of-life and not usable in y₀,
     #   thus would choose a larger CAP_NEW for a feasible solution.
     # - We apply a fixed correction factor to obtain a smooth(er) transition from
-    #   historical_new_capacity to CAP_NEW.
-    c.add(k.sales[2], "mul", k.sales[1], 1.5)
+    #   historical_new_capacity to CAP_NEW/bound_new_capacity_{lo,up}.
+    c.add(k.sales[1], "mul", k.sales[0], 2.0)
+
+    # historical_new_capacity: select only data prior to y₀
+    kw: dict[str, Any] = dict(common={}, dims=util.DIMS, name="historical_new_capacity")
+    # Select only data prior to y₀
+    c.add(k.sales[2], "select", k.sales[1], K.coord.yv_hist)
     collect(f"{kw['name']}::{mode}", "as_message_df", k.sales[2], **kw)
 
     # CAP_NEW/bound_new_capacity_{lo,up}
-    # - Select only data from y₀ and later.
+    # - Select only data from y₀ and later, with the adjustment described above.
     # - Discard values for dominant technologies.
     #   TODO Do not hard code these labels; instead, identify the technologies with the
     #   largest share.
-    c.add(k.sales[3], "select", k.sales[0], indexers=dict(yv=info.Y))
-    indexers = dict(t=["FR_ICH", "ICE_H_moto", "ICE_conv", "f rail lightoil"])
+    c.add(k.sales[3], "select", k.sales[1], indexers=dict(yv=info.Y))
+    indexers = dict(t=["ICE_H_moto", "ICE_conv", "f rail lightoil"])
     c.add(k.sales[4], "select", k.sales[3], indexers=indexers, inverse=True)
 
     # Subset of values from new-capacity.csv: 1 period after the model initial period
@@ -259,10 +244,18 @@ def stock(c: "Computer", mode: str, *, margin: float = 0.2) -> None:
     # Concatenate to previous
     c.add(k.sales[5], "concat", k.sales[4], k.sales["exo"])
 
-    # Add both upper and lower constraints to ensure the solution contains the given
-    # values.
-    for kind in ("lo", "up"):
+    # commented: This causes infeasibilities, because in some instances demand requires
+    #            a large increase in the initial periods
+    # # Add lower+upper bounds to ensure the solution matches the sales values exactly
+    # for kind in ("lo", "up"):
+
+    # Add lower bounds to ensure continues sales at the historical level
+    for kind in ("lo",):
         kw["name"] = f"bound_new_capacity_{kind}"
+
+        # Apply a relative margin so that the upper and lower bound are not identical
         factor = 1 + (-1 if kind == "lo" else 1) * margin
         c.add(k.sales[kind], "mul", k.sales[5], factor)
+
+        # Convert to MESSAGE-structure data frame
         collect(f"{kw['name']}::{mode}", "as_message_df", k.sales[kind], **kw)

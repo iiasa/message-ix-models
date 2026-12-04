@@ -13,7 +13,7 @@ from genno import Key, quote
 from genno.core.key import iter_keys, single_key
 
 from message_ix_models import Context, ScenarioInfo
-from message_ix_models.model.structure import get_codes
+from message_ix_models.model.structure import get_codelist, get_codes
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -329,6 +329,42 @@ class ExoDataSource(ABC):
         return k
 
 
+class MultiFile(ExoDataSource):
+    """Source that locates a file within a directory."""
+
+    #: Full path to the file to be loaded.
+    path: "Path"
+
+    def __init__(self, *args, **kwargs) -> None:
+        self.options = self.Options.from_args(self, *args, **kwargs)
+        self.path = self.directory.joinpath(self.filename)
+
+        msg = f"{type(self).__name__} data from {self.path}"
+        if self.path.exists():
+            log.info(msg)
+        else:
+            raise FileNotFoundError(msg)
+
+    @property
+    @abstractmethod
+    def directory(self) -> "Path":
+        """Directory in which the :attr:`filename` is to be found.
+
+        Subclasses **must** implement this method.
+        """
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def filename(self) -> str:
+        """Name of the data file within :attr:`directory`.
+
+        Subclasses **must** implement this method. Implementations **should** reference
+        :attr:`options` processed and stored by :meth:`__init__`.
+        """
+        raise NotImplementedError
+
+
 def add_structure(c: "Computer", *, context: "Context", strict: bool = True) -> None:
     """Add structural information to `c`.
 
@@ -355,6 +391,7 @@ def add_structure(c: "Computer", *, context: "Context", strict: bool = True) -> 
     c.graph.setdefault("context", context)
 
     # Retrieve the node codelist
+    c.add("n::codelist", get_codelist(f"node/{context.model.regions}"), strict=strict)
     c.add("n::codes", quote(get_codes(f"node/{context.model.regions}")), strict=strict)
 
     # Convert the codelist into a nested dict for aggregate()

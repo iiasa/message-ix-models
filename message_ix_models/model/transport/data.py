@@ -21,6 +21,7 @@ from message_ix import make_df
 
 from message_ix_models import ScenarioInfo
 from message_ix_models.tools.exo_data import BaseOptions, ExoDataSource
+from message_ix_models.tools.exo_data import MultiFile as BaseMultiFile
 from message_ix_models.util import (
     Substitutions,
     adapt_R11_R12,
@@ -93,6 +94,13 @@ IEA_EWEB_FLOW = [
 #:    1. Strip (ignore) leading "M " or trailing " tax" or " exo price a1b2".
 #:    2. "CircEUlar-[AE]" becomes "CircEUlar-N".
 #:    2. All *except* "CircEUlar-[CN]" become "*".
+#:
+#: Set "E"
+#:    This set is used to map label to a value for
+#:    :attr:`.gains.EmissionFactor.Options.scenario`.
+#:
+#:    1. Full SSP codes such as "SSP_2024.1" become "SSP1".
+#:    2. All other values become "SSP2".
 LABEL_SUBS = dict(
     A=Substitutions(
         (r"^(M )?(.*?)( (tax|exo price \w{4}))?$", r"\2"),
@@ -116,16 +124,16 @@ LABEL_SUBS = dict(
         ("^CircEUlar-[AE]$", "CircEUlar-N"),
         (r"^(?!CircEUlar-[CN]).*$", "*"),
     ),
+    E=Substitutions(
+        (r"^SSP_2024.([1235])( .*)?", r"SSP\1"),
+        (r"^SSP_2024.4$", r"SSP2"),
+        (r"^(?!SSP).*$", "SSP2"),
+    ),
 )
 
 
 class ActivityVehicle(ExoDataSource):
-    """Activity (distance) per vehicle per year.
-
-    Values from :attr:`filename` are processed, including:
-
-    - Extrapolate along the |y| dimension to all periods, including historical periods.
-    """
+    """Activity (distance) per vehicle per year."""
 
     @dataclass
     class Options(BaseOptions):
@@ -147,6 +155,17 @@ class ActivityVehicle(ExoDataSource):
         return load_file(self.path, dims=RENAME_DIMS | dict(scenario="scenario"))
 
     def transform(self, c: "Computer", base_key: Key) -> Key:
+        """Transform input data to :attr:`key`.
+
+        The following steps are applied:
+
+        1. |n| dimension: broadcast to all nodes using :func:`.broadcast_wildcard2`.
+        2. ``scenario`` dimension: broadcast to all scenarios, then select using
+           :data:`LABEL_SUBS` set ‘C’.
+        3. |y| dimension: extrapolate to all periods.
+        4. |t| dimension: map from modes to individual technologies using
+           :data:`.key.map_t`.
+        """
         k = base_key
 
         # Convert units
@@ -160,9 +179,11 @@ class ActivityVehicle(ExoDataSource):
         c.add(k[2], "select", k[1], K.coord.scenario_label_C)
 
         # Interpolate on "y" dimension
-        c.add(self.key, "interpolate", k[2], "y::coords", **EXTRAPOLATE)
+        c.add(k[3], "interpolate", k[2], "y::coords", **EXTRAPOLATE)
 
-        # TODO Broadcast technology groups → individual technology IDs
+        # Expand from "t" modes to all actual technologies
+        c.add(self.key, "call", K.map_t, k[3])
+
         return self.key
 
 
@@ -278,46 +299,6 @@ class IEA_Future_of_Trucks(ExoDataSource):
         return k[5]
 
 
-class InvestmentCost(ExoDataSource):
-    """Input energy intensity of vehicle activity.
-
-    The following transformations are applied:
-
-    1. |t| dimension → broadcast labels like "F ROAD" to full lists of technologies.
-    2. |n| dimension → :func:`broadcast_wildcard2` across all nodes.
-    3. |y| dimension → piecewise linear inter- and extrapolate.
-    """
-
-    Options = ActivityVehicle.Options
-    options: ActivityVehicle.Options
-
-    #: Name of the file. :func:`.region_path_fallback` is used to locate a file for a
-    #: specific |n| code list, if any.
-    filename = "inv_cost.csv"
-    key = Key("inv_cost:nl-t-yv:T+exo")
-
-    def __init__(self, *args, **kwargs) -> None:
-        self.options = self.Options.from_args(self, *args, **kwargs)
-        self.path = region_path_fallback(self.options.nodes, self.filename)
-
-    def get(self) -> "AnyQuantity":
-        return load_file(self.path, dims=RENAME_DIMS)
-
-    def transform(self, c: "Computer", base_key: Key) -> Key:
-        k = base_key
-
-        # 't'echnology dimension: broadcast labels like "F ROAD" to full lists of techs
-        c.add(k[0], "call", "t::transport map", k)
-
-        # 'n' dimension: broadcast to all nodes
-        c.add(k[1], "broadcast_wildcard2", k[0], K.n, dim=("nl",))
-
-        # 'y' dimension: interpolate
-        c.add(k[2], "interpolate", k[1], "yv::coords", **EXTRAPOLATE)
-
-        return k[2]
-
-
 class InputVehicle(ExoDataSource):
     """Input energy intensity of vehicle activity.
 
@@ -354,9 +335,9 @@ class InputVehicle(ExoDataSource):
 class Lifetime(ExoDataSource):
     """Technical lifetime (maximum age) of vehicles.
 
-    Values are interpolated across the model horizon. In MESSAGE(V)-Transport, this
-    quantity had the additional dimension of driver_type, and values for t=LDV were 20
-    years for driver_type='average', 15 y for 'moderate', and 10 y for 'frequent'.
+    In MESSAGE(V)-Transport, this input quantity had the additional dimension
+    ``driver_type``. Values for t=LDV were 20 years for driver_type='average', 15 y for
+    'moderate', and 10 y for 'frequent'.
     """
 
     Options = ActivityVehicle.Options
@@ -375,6 +356,18 @@ class Lifetime(ExoDataSource):
         return load_file(self.path, dims=RENAME_DIMS | dict(scenario="scenario"))
 
     def transform(self, c: "Computer", base_key: Key) -> Key:
+        """Transform input data to :attr:`key`.
+
+        The following steps are applied:
+
+        1. |y| dimension: extrapolate to all periods.
+        2. |n| dimension: broadcast using :func:`.broadcast_wildcard2`.
+        3. ``scenario`` dimension: broadcast to all scenarios, then select using
+           :data:`LABEL_SUBS` set ‘B’.
+        4. |t| dimension: map from modes to individual technologies using
+           :data:`.key.map_t`.
+        """
+
         k = base_key
 
         # Interpolate on "y" dimension
@@ -388,7 +381,7 @@ class Lifetime(ExoDataSource):
         c.add(k[2], "select", k[1], K.coord.scenario_label_B)
 
         # Expand from "t" modes to all actual technologies
-        c.add(k[3], "call", "t::transport map", k[2])
+        c.add(k[3], "call", K.map_t, k[2])
 
         # Convert to integer
         # NB This is required because the MESSAGEix GAMS implementation cannot handle
@@ -492,12 +485,8 @@ class MERtoPPP(MaybeAdaptR11Source):
     filename = {"MERtoPPP": "mer-to-ppp.csv"}
 
 
-class MultiFile(ExoDataSource):
-    """Source that locates a file within a directory based on a scenario label.
-
-    This source locates data in files named, for instance,
-    :file:`message_ix_models/data/transport/{nodes}/{dirname}/{scenario}.csv`.
-    """
+class MultiFile(BaseMultiFile):
+    """Source that locates a file within a directory based on a scenario label."""
 
     @dataclass
     class Options(BaseOptions):
@@ -509,36 +498,92 @@ class MultiFile(ExoDataSource):
 
     options: Options
 
-    #: Subdirectory of :file:`message_ix_models/data/transport/{nodes}` containing data
-    #: files.
+    #: Subdirectory of :file:`message_ix_models/data/transport/{nodes}/`.
     dirname: str = ""
 
     units: str
 
-    def __init__(self, *args, **kwargs) -> None:
-        opt = self.options = self.Options.from_args(self, *args, **kwargs)
-        self.path = package_data_path(
-            "transport", opt.nodes, self.dirname, self.filename
-        )
-        msg = f"{type(self).__name__} data from {self.path}"
-        if self.path.exists():
-            log.info(msg)
-        else:
-            raise FileNotFoundError(msg)
-
+    # ExoDataSource abstract methods
     def get(self) -> "AnyQuantity":
         return load_file(
             self.path, dims=RENAME_DIMS, name=self.key.name, units=self.units
         )
 
-    @property
-    def filename(self) -> str:
-        """Subclasses **must** implement this method to construct a file name."""
-        raise NotImplementedError
-
     def transform(self, c: "Computer", base_key: Key) -> Key:  # pragma: no cover
         c.add(self.key, base_key)
         return self.key
+
+    # MultiFile abstract properties
+    @property
+    def directory(self) -> "Path":
+        """Directory in which the :attr:`filename` is to be found.
+
+        :func:`.region_path_fallback` is used to pick one of:
+
+        1. :file:`message_ix_models/data/transport/{nodes}/{dirname}/` or
+        2. :file:`message_ix_models/data/transport/{dirname}/`.
+        """
+        return region_path_fallback(self.options.nodes, self.dirname)
+
+
+class InvestmentCost(MultiFile):
+    """Input energy intensity of vehicle activity."""
+
+    key = Key("inv_cost:n-t-y:T+exo")
+    dirname = "inv-cost"
+    units = "USD_2010 / vehicle"
+
+    #: String substitutions for transforming :attr:`.transport.Config.label`.
+    #: Similar to :py:`LABEL_SUBS["A"]`.
+    label_subs = Substitutions(
+        (r"^(M )?(.*?)( (tax|exo price \w{4}))?$", r"\2"),
+        ("^LED-SSP(.$)", r"SSP_2024_\1"),
+        (r"\.", "_"),
+    )
+
+    @property
+    def filename(self) -> str:
+        """Name of the input file.
+
+        For nodes="R12", the transport scenario label is transformed using
+        :attr:`label_subs`. For other node codelists, all labels like "SSP_2024_*" are
+        mapped to :file:`default.csv`.
+        """
+        assert self.options.config
+
+        # DIGSY scenarios: use the corresponding SSP
+        subs = self.label_subs + (
+            "^(CircEUlar|DIGSY|EDITS)-.*$",
+            f"SSP_2024_{self.options.config.ssp.name}",
+        )
+
+        # For node lists for which no SSP-specific data are available, use "default"
+        if self.options.nodes != "R12":
+            subs += ("SSP_2024_[12345]", "default")
+
+        return subs(self.options.config.label) + ".csv"
+
+    def transform(self, c: "Computer", base_key: Key) -> Key:
+        """Transform input data to `key`.
+
+        The following steps are applied:
+
+        1. |t| dimension: broadcast labels like "F ROAD" to full lists of technologies.
+        2. |n| dimension: :func:`broadcast_wildcard2` across all nodes.
+        3. |y| dimension: piecewise linear inter- and extrapolate.
+        """
+        k = base_key
+
+        # 't'echnology dimension: broadcast labels like "F ROAD" to full lists of techs
+        c.add(k[0], "call", K.map_t, k)
+
+        # 'n' dimension: broadcast to all nodes
+        c.add(k[1], "broadcast_wildcard2", k[0], K.n, dim=("n",))
+
+        # 'y' dimension: interpolate
+        c.add(k[2], "interpolate", k[1], "y::coords", **EXTRAPOLATE)
+
+        return k[2]
 
 
 class LoadFactorF(ExoDataSource):
@@ -564,10 +609,9 @@ class LoadFactorF(ExoDataSource):
     def transform(self, c: "Computer", base_key: Key) -> Key:
         """Transform data from the file.
 
-        1. Broadcast to "scenario::all" along the "scenario" dimension.
-        2. Select using :data:`.transport.key.coord.scenario_label_A`.
-        3. Extrapolate along the |y| dimension to all periods, including historical
-           periods.
+        1. ``scenario`` dimension: broadcast to "scenario::all", then select using
+           :data:`LABEL_SUBS` set ‘A’.
+        2. |y| dimension: extrapolate to all periods, including historical periods.
         """
         k = base_key
 
@@ -597,6 +641,12 @@ class LoadFactorLDV(MultiFile):
 
     @property
     def filename(self) -> str:
+        """Name of the input file.
+
+        The transport scenario label is transformed using :data:`LABEL_SUBS` set ‘A’.
+        In addition, "DIGSY-WORST-C" is mapped to "SSP_2024_{}" using the configured
+        SSP.
+        """
         assert self.options.config
 
         # For DIGSY-WORST-C, use the respective SSP
@@ -631,6 +681,10 @@ class PDT_CAP(MultiFile):
 
     @property
     def filename(self) -> str:
+        """Name of the input file.
+
+        The transport scenario label is transformed using :data:`LABEL_SUBS` set ‘A’.
+        """
         assert self.options.config
         return f"{LABEL_SUBS['A'](self.options.config.label)}.csv"
 
@@ -879,6 +933,8 @@ def navigate_ele(
 
 def prepare_computer(c: Computer):
     """Add miscellaneous transport data."""
+    from .build import add_parameter_data
+
     # Data-generating calculations
     for comp in (
         (conversion, K.n, K.y, "config"),
@@ -886,11 +942,9 @@ def prepare_computer(c: Computer):
         (dummy_supply, K.t, "info", "config"),
         (navigate_ele, K.n, K.t, K.agg.t, K.y, "config"),
     ):
-        # Add 2 computations: one to generate the data
-        name = getattr(comp[0], "__name__")
-        k1 = c.add(f"{name}::ixmp", *comp)
-        # …one to add it to `scenario`
-        c.add("transport_data", f"transport {name}", key=k1)
+        # Generate the data and add to the build
+        name = __name__ + "." + getattr(comp[0], "__name__")
+        add_parameter_data(name, *comp)
 
 
 def read_structures() -> "sdmx.message.StructureMessage":

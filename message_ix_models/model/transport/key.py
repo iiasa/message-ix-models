@@ -23,9 +23,11 @@ __all__ = [
     "gdp_cap",
     "gdp_index",
     "gdp_ppp",
+    "input",
     "ldv_cny",
     "ldv_ny",
     "ldv_nycg",
+    "map_t",
     "mer_to_ppp",
     "ms",
     "n",
@@ -88,10 +90,22 @@ c = Key("c::T")
 #: Shares of population with consumer group (`cg`) dimension.
 cg = Key("cg share:n-y-cg")
 
-#: Coordinates for indexing and selecting. Each refers to a :py:`dict[str, ...]` in
-#: which the keys are dimension IDs, and values are lists of (1 or more) coordinates
-#: along the respective dimension to index or select; or a single coord to select and
-#: also drop the respective dimension.
+#: Coordinates for indexing and selecting, for instance with
+#: :func:`genno.operator.select`. Each refers to a :py:`dict[str, ...]` in which the
+#: keys are dimension IDs, and values are either:
+#:
+#: 1. lists of (1 or more) coordinates along the respective dimension to index or
+#:    select; or
+#: 2. a single coord to select **and drop** the respective dimension.
+#:
+#: Some entries include:
+#:
+#: :py:`coord.scenario_label_A`, :py:`coord.scenario_label_B`:
+#:    These are the transport scenario label (see :attr:`~.Config.label`) tranformed
+#:    using some :class:`.Substitutions` from :data:`.LABEL_SUBS`. For instance,
+#:    :py:`coord.scenario_label_A` is the label transformed using :py:`LABEL_SUBS["A"]`.
+#:    These coordinates are used to select data for a single transport scenario from a
+#:    quantity with a ``scenario`` dimension and values for multiple scenarios.
 coord = Keys(
     c="coords:c:T",
     t="coords:t:T",
@@ -99,6 +113,7 @@ coord = Keys(
     scenario_label_B="coords:scenario:label+B",
     scenario_label_C="coords:scenario:label+C",
     scenario_label_D="coords:scenario:label+D",
+    scenario_label_E="coords:scenario:label+E",
     scenario="coords:scenario:T",
     y_0="coords:y:y0",
     y_0_drop="coords:y:y0+drop",
@@ -130,9 +145,20 @@ gdp_index = gdp_cap + "index"
 fv = Key("freight activity", "nty")
 fv_cny = Key("freight activity", "cny")
 
+#: ``input`` parameter data as a :class:`Quantity`.
+input = Keys(
+    LDV="input:c-l-n-t-ya-yv:LDV",
+    vehicle="input:c-l-n-t-ya-yv:vehicle",
+)
+
 ldv_cny = Key("pdt ldv", "cny")
 ldv_ny = Key("pdt ldv", "ny")
 ldv_nycg = Key("pdt ldv") * cg
+
+#: Mapping from transport modes (e.g. ``F ROAD``) to each of the technologies that is
+#: a member of that mode.
+map_t = Key("map:t:T")
+
 ms = Key("mode share", "nty")
 
 #: Passenger distance travelled.

@@ -138,7 +138,7 @@ commodity:
     transport pax bus:
       name: Passenger transport by bus
       units: Gp km
-    transport pax rail:
+    transport pax p rail:
       name: Passenger transport by rail
       units: Gp km
 
@@ -155,7 +155,7 @@ commodity:
     transport vehicle bus:
       name: Activity of bus passenger transport vehicles
       units: Gv km
-    transport vehicle rail:
+    transport vehicle p rail:
       name: Activity of rail passenger transport vehicles
       units: Gv km
 
@@ -180,12 +180,32 @@ commodity:
 emission:
   # commented: as of 2022-08, most MESSAGEix-GLOBIOM models have names like "TCE_CO2",
   # "CO2_*", etc., but not CO2 directly. Thus we can't require it, and must instead add
-  # it (below)
+  # it (below).
+  #
   # require:
   # - CO2
 
   add:
-  - CO2
+    CO2:
+      # Necessary to preserve case
+      report: CO2
+
+    # Emissions species for transport-specific emission accounting
+    # See .model.transport.emission.
+    CO transport:
+      report: CO
+    NH3 transport:
+      report: NH3
+    NOX transport:
+      report: NOx
+    PM_BC transport:
+      report: BC
+    PM_OC transport:
+      report: OC
+    SO2 transport:
+      report: Sulfur
+    VOC transport:
+      report: VOC
 
 level:
   require:

@@ -1,0 +1,12 @@
+# Investment cost
+#
+# Unit: USD_2010 / vehicle
+#
+node, technology, year, value
+*,    2W,         2020, 1.0
+*,    2W,         2030, 1.0
+*,    F ROAD,     2020, 1.0
+*,    F ROAD,     2030, 1.0
+*,    F RAIL,     2020, 1.0
+*,    F RAIL,     2030, 1.0
+
