@@ -3,10 +3,13 @@
 # Example cli command:
 # mix-models efc run --from="base" "baseline_sf reported" --dry-run
 # mix-models efc run --cost hi "baseline_sf reported"
+# mix-models efc run --no-nh3-fix "baseline_sf reported"
 
 import logging
+from pathlib import Path
 
 import message_ix  # type: ignore
+import numpy as np
 import pandas as pd
 
 from message_ix_models import Context
@@ -15,6 +18,7 @@ from message_ix_models.model.hydrogen.yoga_modes import apply_meth_h2_mode_parit
 from message_ix_models.project.efc import lock_agg_ref_from_act
 from message_ix_models.project.efc.efc_tech import build as build_efc_tech
 from message_ix_models.tools.policy import add_anchor
+from message_ix_models.util import package_data_path
 from message_ix_models.workflow import Workflow
 
 # Hyway electrolyser techs that take over h2_elec's role as
@@ -94,7 +98,6 @@ def _write_report_xlsx(scenario: message_ix.Scenario) -> None:
     variables (hydrogen, power, chemicals) are included in the local file.
     """
     from message_ix_models.report.legacy import pp_utils
-    from message_ix_models.util import package_data_path
     from message_ix_models.util.compat.message_data.utilities import (
         retrieve_region_mapping,
     )
@@ -390,6 +393,210 @@ def build_hydrogen(
     return scenario
 
 
+# Ammonia calibration (CLI --nh3-fix/--no-nh3-fix). The EFC workflow clones a
+# scenario that already carries the materials data and never runs the materials
+# build, so the values below are written into the scenario rather than into
+# data/material/ammonia/data_R12.csv.
+#
+# technology, parameter, commodity, value the scenario holds, corrected value, in
+# GWa per Mt NH3. Source: Tunå, Hulteberg and Ahlgren (2014), doi:10.1002/ep.11886,
+# Tables 4 and 5: 50 MW biomass and 7.8 MW electricity in, 14.6 MW district heat
+# out, 28 700 t NH3 per year at 8000 operating hours. Per tonne, electricity is
+# 7.8 MW x 8000 h / 28 700 t = 2.174 MWh = 7.827 GJ, and 1 GWa/Mt = 31.536 GJ/t;
+# heat likewise from 14.6 MW. The values below are MW x (290/289) / 31.536, an
+# ammonia flow of 289/290 kg/s, which agrees with 28 700 t in 8000 h to 2.4e-5. The
+# CCS electricity is the non-CCS value plus the CCS increment the scenario already
+# holds (0.008028681429356602 - 0.007870132379356602).
+NH3_BIOMASS_CORRECTIONS = [
+    ("biomass_NH3", "input", "electr", 0.007870132379356602, 0.24819221268953456),
+    ("biomass_NH3_ccs", "input", "electr", 0.008028681429356602, 0.24835076173953456),
+    ("biomass_NH3", "output", "d_heat", 0.5368712, 0.4645649109316929),
+    ("biomass_NH3_ccs", "output", "d_heat", 0.5368712, 0.4645649109316929),
+]
+NH3_ELECTR = "electr_NH3"
+# What the scenario holds: the 10 MW plant of Tunå et al. (2014), the same cost in
+# every region and year, and its 42.6 GJ of electricity per tonne.
+NH3_ELECTR_OLD = {"inv_cost": 3824.86, "fix_cost": 152.9944, "input": 1.350838}
+# 36 GJ = 10.0 MWh of electricity per tonne for the whole plant (IEA 2021, Ammonia
+# Technology Roadmap, p. 36; IRENA 2022, p. 46), in GWa per Mt. The IEA Global
+# Hydrogen Review 2025, Assumptions annex, agrees: 0.1776 t H2/t NH3 at 63 %
+# electrolyser efficiency (LHV, p. 5) is 9.4 MWh, plus 0.6 MWh for synthesis (p. 7).
+NH3_ELECTR_INPUT = 36.0 / 31.536
+NH3_ELECTR_COST_FILE = "electr_NH3_gas_anchor_central.csv"
+_NH3_ELECTR_COST_COLUMNS = ["node_loc", "year", "inv_cost", "fix_cost"]
+
+
+def load_electr_nh3_cost(path: Path | None = None) -> pd.DataFrame:
+    """Investment and fixed cost of ``electr_NH3`` by region and year.
+
+    Reads :data:`NH3_ELECTR_COST_FILE` from the EFC project data unless `path` is
+    given; the file header states how the values were derived.
+    """
+    path = path or package_data_path("efc", NH3_ELECTR_COST_FILE)
+    table = pd.read_csv(path, comment="#")
+    missing = [c for c in _NH3_ELECTR_COST_COLUMNS if c not in table.columns]
+    if missing:
+        raise ValueError(f"{path}: missing columns {missing}")
+    table = table[_NH3_ELECTR_COST_COLUMNS]
+    if table.empty or table.isna().any().any():
+        raise ValueError(f"{path}: empty, or has missing values")
+    if table.duplicated(["node_loc", "year"]).any():
+        raise ValueError(f"{path}: more than one row for a region and year")
+    if not ((table["inv_cost"] > 0) & (table["fix_cost"] > 0)).all():
+        raise ValueError(f"{path}: costs must be positive")
+    return table
+
+
+def _nh3_state(
+    rows: pd.DataFrame, old: float, new: float | np.ndarray, label: str, rtol: float
+) -> str:
+    """``"old"`` if every row holds `old`, ``"new"`` if every row holds `new`.
+
+    Anything else raises: a scenario holding other values was built from other data
+    or carries part of the change, and writing over it would hide that.
+    """
+    if rows.empty:
+        raise ValueError(f"{label}: no rows to correct")
+    values = pd.to_numeric(rows["value"], errors="coerce").to_numpy(dtype=float)
+    expected_new = np.broadcast_to(np.asarray(new, dtype=float), values.shape)
+    for state, expected in (("old", old), ("new", expected_new)):
+        if (np.abs(values - expected) <= rtol * np.abs(expected)).all():
+            return state
+    raise ValueError(
+        f"{label}: {len(rows)} rows hold neither the value to correct ({old!r}) nor "
+        f"the corrected one; found {sorted(set(values))[:5]}"
+    )
+
+
+def _nh3_group_updates(
+    checked: list[tuple[str, pd.DataFrame, str, str]], what: str
+) -> list[tuple[str, pd.DataFrame]]:
+    """Rows to write for one change, given each parameter's state.
+
+    `checked` holds (parameter, corrected rows, label, state). All ``"old"``: write.
+    All ``"new"``: the change is already in the scenario, for example because the
+    materials data were corrected at the source; write nothing. A mix raises.
+    """
+    states = {state for *_, state in checked}
+    if states == {"new"}:
+        log.info("%s: already in the scenario, nothing written", what)
+        return []
+    if states != {"old"}:
+        parts = ", ".join(f"{label}: {state}" for _, _, label, state in checked)
+        raise ValueError(f"{what}: scenario holds part of the change ({parts})")
+    return [(par, rows) for par, rows, *_ in checked]
+
+
+def _nh3_biomass_updates(
+    scenario: message_ix.Scenario,
+) -> list[tuple[str, pd.DataFrame]]:
+    """Rows to write for ``biomass_NH3`` and ``biomass_NH3_ccs``.
+
+    Electricity input and district heat output, the same value in every region and
+    year (:data:`NH3_BIOMASS_CORRECTIONS`).
+    """
+    checked = []
+    for technology, par, commodity, old, new in NH3_BIOMASS_CORRECTIONS:
+        label = f"{par} {technology} {commodity}"
+        rows = scenario.par(
+            par, filters={"technology": [technology], "commodity": [commodity]}
+        )
+        state = _nh3_state(rows, old, new, label, rtol=1e-9)
+        checked.append((par, rows.assign(value=new), label, state))
+    return _nh3_group_updates(checked, "biomass ammonia correction")
+
+
+def _nh3_looked_up(
+    rows: pd.DataFrame, table: pd.DataFrame, year_col: str, cost: str, label: str
+) -> np.ndarray:
+    """The value of `cost` in `table` for each row's region and `year_col`."""
+    key = table.set_index(["node_loc", "year"])[cost]
+    index = pd.MultiIndex.from_arrays([rows["node_loc"], rows[year_col].astype(int)])
+    values = key.reindex(index).to_numpy(dtype=float)
+    if np.isnan(values).any():
+        lost = rows[np.isnan(values)][["node_loc", year_col]].drop_duplicates()
+        raise ValueError(
+            f"{label}: no new value for {len(lost)} region-year pairs, "
+            f"for example {lost.head(3).values.tolist()}"
+        )
+    return values
+
+
+def _nh3_electr_updates(
+    scenario: message_ix.Scenario, table: pd.DataFrame
+) -> list[tuple[str, pd.DataFrame]]:
+    """Rows to write for ``electr_NH3``.
+
+    ``inv_cost`` is by vintage. ``fix_cost`` is by activity year: the cost tool gives
+    every vintage the fixed cost of the activity year.
+    """
+    tec = {"technology": [NH3_ELECTR]}
+    checked = []
+    for par, filters, year_col in (
+        ("inv_cost", tec, "year_vtg"),
+        ("fix_cost", tec, "year_act"),
+        ("input", {**tec, "commodity": ["electr"]}, None),
+    ):
+        label = f"{par} {NH3_ELECTR}"
+        rows = scenario.par(par, filters=filters)
+        new = (
+            _nh3_looked_up(rows, table, year_col, par, label)
+            if year_col
+            else NH3_ELECTR_INPUT
+        )
+        state = _nh3_state(rows, NH3_ELECTR_OLD[par], new, label, rtol=1e-6)
+        checked.append((par, rows.assign(value=new), label, state))
+    return _nh3_group_updates(checked, "electrolytic ammonia revision")
+
+
+def fix_nh3(context: Context, scenario: message_ix.Scenario) -> message_ix.Scenario:
+    """Correct biomass ammonia and revise electrolytic ammonia in every region.
+
+    1. Electricity input and district heat output of ``biomass_NH3`` and
+       ``biomass_NH3_ccs`` (:data:`NH3_BIOMASS_CORRECTIONS`).
+    2. ``inv_cost`` and ``fix_cost`` of ``electr_NH3`` from
+       :data:`NH3_ELECTR_COST_FILE`, and its electricity input set to
+       :data:`NH3_ELECTR_INPUT`.
+
+    Every parameter is checked before anything is written. Each change is written
+    only if the scenario holds the old values in every row, and skipped if it holds
+    the new ones in every row; anything else raises :class:`ValueError` and nothing
+    is written.
+
+    A restart with ``--from`` at or after this step neither applies nor checks these
+    changes: the scenario keeps what it has. A restart from ``"base_hydrogen
+    added"`` runs this step on the default version of ``chn_base_hydrogen``, which
+    ``"base_hydrogen solved"`` has normally solved in place. If that version holds
+    the old values, the write fails on check-out ("This Scenario has a solution");
+    if it holds the new ones, this step writes nothing and the solve step then
+    fails on the existing solution.
+    """
+    table = load_electr_nh3_cost()
+    updates = [
+        *_nh3_biomass_updates(scenario),
+        *_nh3_electr_updates(scenario, table),
+    ]
+    if not updates:
+        return scenario
+
+    with scenario.transact(
+        "Correct biomass ammonia and revise electrolytic ammonia",
+        discard_on_error=True,
+    ):
+        for par, rows in updates:
+            scenario.add_par(par, rows)
+            log.info(
+                "%s %s: %d rows, %.6g to %.6g",
+                par,
+                "/".join(sorted(rows["technology"].unique())),
+                len(rows),
+                rows["value"].min(),
+                rows["value"].max(),
+            )
+
+    return scenario
+
+
 def build_other_efc_techs(
     context: Context, scenario: message_ix.Scenario
 ) -> message_ix.Scenario:
@@ -560,6 +767,14 @@ def _sens_from_context(context: Context) -> tuple[str, str]:
     return growth, cost
 
 
+def _nh3_fix_from_context(context: Context) -> bool:
+    """Return ``context.nh3_fix`` (CLI ``--nh3-fix/--no-nh3-fix``, default on)."""
+    nh3_fix = getattr(context, "nh3_fix", True)
+    if not isinstance(nh3_fix, bool):
+        raise TypeError(f"nh3_fix must be True or False, got {nh3_fix!r}")
+    return nh3_fix
+
+
 def _sens_tag(growth: str, cost: str) -> str:
     return f"growth_{growth}_cost_{cost}"
 
@@ -680,6 +895,7 @@ def generate(context: Context) -> Workflow:
     configure_context(context)
     context.anchor_data_file = "20260828efc_current_policy.csv"
     growth, cost = _sens_from_context(context)
+    nh3_fix = _nh3_fix_from_context(context)
 
     # EFC workflow: clone the parent scenario on specific ixmp platform.
     #
@@ -732,6 +948,9 @@ def generate(context: Context) -> Workflow:
         target=f"{url}chn_base_hydrogen",
         clone=c,
     )
+    # Same scenario as the hydrogen build; every later scenario is cloned from it.
+    if nh3_fix:
+        name = wf.add_step("base_hydrogen nh3 fixed", name, fix_nh3)
     name = wf.add_step(
         "base_hydrogen solved",
         name,

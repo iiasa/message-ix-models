@@ -47,9 +47,17 @@ def cli(context, efc_scenario):
     show_default=True,
     help="Sensitivity cost level for the single 'sensitivity added' step.",
 )
+@click.option(
+    "--nh3-fix/--no-nh3-fix",
+    "nh3_fix",
+    default=True,
+    show_default=True,
+    help="Correct biomass ammonia and revise electrolytic ammonia after the "
+    "hydrogen build.",
+)
 @click.argument("target_step", metavar="TARGET")
 @click.pass_obj
-def run(context, truncate_step, target_step, sens_growth, sens_cost):
+def run(context, truncate_step, target_step, sens_growth, sens_cost, nh3_fix):
     """Run the EFC workflow up to step TARGET.
 
     --from is interpreted as a regular expression, and the workflow is truncated at
@@ -58,11 +66,15 @@ def run(context, truncate_step, target_step, sens_growth, sens_cost):
     --growth / --cost select the sensitivity variant inserted between baseline and
     baseline_sf (default mid/mid). Scenario names become
     ``chn_baseline_growth_*_cost_*``, ``chn_baseline_sf_growth_*_cost_*``, etc.
+
+    --no-nh3-fix leaves out the step "base_hydrogen nh3 fixed", which otherwise
+    runs between "base_hydrogen added" and "base_hydrogen solved".
     """
     from . import workflow
 
     context.sens_growth = sens_growth.lower()
     context.sens_cost = sens_cost.lower()
+    context.nh3_fix = nh3_fix
     wf = workflow.generate(context)
 
     # Compile the regular expression for truncating the workflow
