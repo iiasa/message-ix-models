@@ -13,7 +13,8 @@ try:
 except InvalidVersion:
     version = v_main
 
-result = "dependencies="
+# xarray: Work around https://github.com/khaeru/genno/issues/207
+result = 'dependencies="xarray < 2026.12" '
 for condition, dependency in (
     # Upstream versions 3.8.z and earlier use:
     # 1. Hook arguments removed in pytest 8.1.0 (#155) and 9.0.0.
