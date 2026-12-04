@@ -116,7 +116,7 @@ def _stub_reporters(monkeypatch, events: list[str]) -> None:
 
 def test_configure_context(monkeypatch):
     calls = []
-    context = SimpleNamespace(model=SimpleNamespace())
+    context = SimpleNamespace(model=SimpleNamespace(), platform_info={})
     monkeypatch.setattr(
         bmt_config,
         "apply_bmt_config",
@@ -127,6 +127,7 @@ def test_configure_context(monkeypatch):
 
     assert context.ssp == "SSP2"
     assert context.model.regions == "R12"
+    assert context.platform_info == {"name": workflow.EFC_PLATFORM_NAME}
     assert calls == [context]
 
 
