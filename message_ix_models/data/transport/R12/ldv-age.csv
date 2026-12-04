@@ -11,7 +11,7 @@ R12_AFR,  IAHe_ptrp,  2020, 10
 R12_AFR,  IAHm_ptrp,  2020, 10
 R12_AFR,  ICAe_ffv,   2020, 10
 R12_AFR,  ICAm_ptrp,  2020, 10
-R12_AFR,  ICE_conv,   2020, 5
+R12_AFR,  ICE_conv,   2020, 7
 R12_AFR,  ICE_L_ptrp, 2020, 10
 R12_AFR,  ICE_nga,    2020, 10
 R12_AFR,  ICH_chyb,   2020, 10
@@ -24,7 +24,7 @@ R12_CHN,  IAHe_ptrp,  2020, 7
 R12_CHN,  IAHm_ptrp,  2020, 7
 R12_CHN,  ICAe_ffv,   2020, 7
 R12_CHN,  ICAm_ptrp,  2020, 7
-R12_CHN,  ICE_conv,   2020, 7
+R12_CHN,  ICE_conv,   2020, 5
 R12_CHN,  ICE_L_ptrp, 2020, 10
 R12_CHN,  ICE_nga,    2020, 7
 R12_CHN,  ICH_chyb,   2020, 8
@@ -96,13 +96,13 @@ R12_NAM,  ICH_chyb,   2020, 12
 R12_NAM,  IGH_ghyb,   2020, 12
 R12_NAM,  PHEV_ptrp,  2020, 5
 
-R12_PAO,  ELC_100,    2020, 3.5
+R12_PAO,  ELC_100,    2020, 3
 R12_PAO,  HFC_ptrp,   2020, 9
 R12_PAO,  IAHe_ptrp,  2020, 9
 R12_PAO,  IAHm_ptrp,  2020, 9
 R12_PAO,  ICAe_ffv,   2020, 9
 R12_PAO,  ICAm_ptrp,  2020, 9
-R12_PAO,  ICE_conv,   2020, 9
+R12_PAO,  ICE_conv,   2020, 7
 R12_PAO,  ICE_L_ptrp, 2020, 15
 R12_PAO,  ICE_nga,    2020, 9
 R12_PAO,  ICH_chyb,   2020, 9
@@ -141,7 +141,7 @@ R12_SAS,  IAHe_ptrp,  2020, 6
 R12_SAS,  IAHm_ptrp,  2020, 6
 R12_SAS,  ICAe_ffv,   2020, 6
 R12_SAS,  ICAm_ptrp,  2020, 6
-R12_SAS,  ICE_conv,   2020, 6
+R12_SAS,  ICE_conv,   2020, 10
 R12_SAS,  ICE_L_ptrp, 2020, 10
 R12_SAS,  ICE_nga,    2020, 6
 R12_SAS,  ICH_chyb,   2020, 6
@@ -154,7 +154,7 @@ R12_WEU,  IAHe_ptrp,  2020, 11
 R12_WEU,  IAHm_ptrp,  2020, 11
 R12_WEU,  ICAe_ffv,   2020, 11
 R12_WEU,  ICAm_ptrp,  2020, 11
-R12_WEU,  ICE_conv,   2020, 11.2
+R12_WEU,  ICE_conv,   2020, 8
 R12_WEU,  ICE_L_ptrp, 2020, 15
 R12_WEU,  ICE_nga,    2020, 11
 R12_WEU,  ICH_chyb,   2020, 11
