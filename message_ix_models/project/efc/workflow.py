@@ -418,7 +418,9 @@ NH3_ELECTR = "electr_NH3"
 # every region and year, and its 42.6 GJ of electricity per tonne.
 NH3_ELECTR_OLD = {"inv_cost": 3824.86, "fix_cost": 152.9944, "input": 1.350838}
 # 36 GJ = 10.0 MWh of electricity per tonne for the whole plant (IEA 2021, Ammonia
-# Technology Roadmap, p. 36; IRENA 2022, p. 46), in GWa per Mt.
+# Technology Roadmap, p. 36; IRENA 2022, p. 46), in GWa per Mt. The IEA Global
+# Hydrogen Review 2025, Assumptions annex, agrees: 0.1776 t H2/t NH3 at 63 %
+# electrolyser efficiency (LHV, p. 5) is 9.4 MWh, plus 0.6 MWh for synthesis (p. 7).
 NH3_ELECTR_INPUT = 36.0 / 31.536
 NH3_ELECTR_COST_FILE = "electr_NH3_gas_anchor_central.csv"
 _NH3_ELECTR_COST_COLUMNS = ["node_loc", "year", "inv_cost", "fix_cost"]
