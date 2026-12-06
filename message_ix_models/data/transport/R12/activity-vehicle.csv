@@ -195,8 +195,8 @@ LED,      LDV,        R12_WEU,  2110, 14087
 *,        BUS,      R12_SAS,    2110, 70000
 *,        BUS,      R12_WEU,    2020, 70000
 *,        BUS,      R12_WEU,    2110, 70000
-*,        F ROAD,   R12_AFR,    2020, 80000
-*,        F ROAD,   R12_AFR,    2025, 80000
+*,        F ROAD,   R12_AFR,    2020, 50000
+*,        F ROAD,   R12_AFR,    2025, 50000
 *,        F ROAD,   R12_AFR,    2110, 100000
 *,        F ROAD,   R12_CHN,    2020, 80000
 *,        F ROAD,   R12_CHN,    2025, 80000
@@ -225,12 +225,13 @@ LED,      LDV,        R12_WEU,  2110, 14087
 *,        F ROAD,   R12_RCPA,   2020, 80000
 *,        F ROAD,   R12_RCPA,   2025, 80000
 *,        F ROAD,   R12_RCPA,   2110, 100000
-*,        F ROAD,   R12_SAS,    2020, 80000
-*,        F ROAD,   R12_SAS,    2025, 80000
+*,        F ROAD,   R12_SAS,    2020, 50000
+*,        F ROAD,   R12_SAS,    2025, 50000
 *,        F ROAD,   R12_SAS,    2110, 100000
 *,        F ROAD,   R12_WEU,    2020, 80000
 *,        F ROAD,   R12_WEU,    2025, 80000
 *,        F ROAD,   R12_WEU,    2110, 100000
+
 *,        F RAIL,   R12_AFR,    2020, 90000
 *,        F RAIL,   R12_AFR,    2110, 100000
 *,        F RAIL,   R12_CHN,    2020, 140000
