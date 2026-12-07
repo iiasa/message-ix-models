@@ -267,8 +267,8 @@ def generic_flow(
 ) -> message_ix.Scenario:
     """Write generic reporting to a local Excel file.
 
-    in and out flows for all technologies are reported (ACT +
-    ``historical_activity`` via genno ``historical+current``), plus
+    in and out flows for all technologies are reported (ACT from genno plus
+    explicit ``historical_activity × {input|output}`` with ``yv == ya``), plus
     stoichiometric ``in|{NH3,methanol tech}|*|hydrogen|captive`` rows,
     R12-regional international shipping bunker demand (downscaled from
     ``R12_GLB``), and selected ``inv_cost`` parameter rows
@@ -289,6 +289,7 @@ def generic_flow(
         scenario.model,
         scenario.scenario,
         firstmodelyear=scenario.firstmodelyear,
+        scenario=scenario,
         include_historical=True,
     )
     df = append_captive_hydrogen(df)
