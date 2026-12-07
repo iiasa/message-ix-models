@@ -2,6 +2,11 @@
 
 Also appends selected ``inv_cost`` parameter rows as ``inv_cost|{tech}`` with a
 ``unit`` column (in|/out| rows leave ``unit`` empty).
+
+By default ``in``/``out`` combine endogenous ``ACT`` with exogenous
+``historical_activity`` (via genno ``*:historical+current``), matching MESSAGE
+relation LHS ``ACT + historical_activity``. That fills near-term years where
+calibration sits in ``historical_activity`` and solved ``ACT`` is zero.
 """
 
 from __future__ import annotations
@@ -19,6 +24,9 @@ log = logging.getLogger(__name__)
 
 # Keep ya; sum yv, nd, h, hd, e, etc.
 _FLOW_KEY = "nl-t-ya-m-c-l"
+# output/input × historical_activity with yv == ya (message_ix ≥ historical
+# reporter tasks). Same IAMC variable names as ACT-based in|/out|.
+_HISTORICAL_TAG = "historical+current"
 
 _ID_COLUMNS = ["model", "scenario", "region", "variable"]
 _ID_COLUMNS_WITH_UNIT = ["model", "scenario", "region", "variable", "unit"]
@@ -182,6 +190,98 @@ def flow_to_iamc(
     return _long_to_wide(df)
 
 
+def _get_flow_quantity_frame(rep: Reporter, key) -> pd.DataFrame | None:
+    """Retrieve a reporter key as a flat frame, or ``None`` if unavailable."""
+    try:
+        raw = rep.get(key)
+    except Exception as exc:
+        log.info("Could not retrieve %s: %s", key, exc)
+        return None
+    return _flow_quantity_to_frame(raw)
+
+
+def _historical_candidate_keys(rep: Reporter, flow: Literal["in", "out"]) -> list:
+    """Ordered genno keys for ``{flow} × historical_activity`` (yv == ya)."""
+    keys: list = [f"{flow}:{_FLOW_KEY}:{_HISTORICAL_TAG}"]
+    # Resolve full dimensionality from the reporter graph, then drop to the
+    # same dims as ACT-based ``{flow}:{_FLOW_KEY}``.
+    for probe in (
+        f"{flow}:*:{_HISTORICAL_TAG}",
+        f"{flow}:{_HISTORICAL_TAG}",
+    ):
+        try:
+            full = rep.full_key(probe)
+        except Exception:
+            continue
+        keys.append(full)
+        keep = set(_FLOW_KEY.split("-"))
+        extra = [d for d in getattr(full, "dims", ()) if d not in keep]
+        if extra and hasattr(full, "drop"):
+            try:
+                keys.insert(0, full.drop(*extra))
+            except Exception:
+                pass
+    # Preserve order, drop duplicates by string form.
+    seen: set[str] = set()
+    out: list = []
+    for k in keys:
+        s = str(k)
+        if s in seen:
+            continue
+        seen.add(s)
+        out.append(k)
+    return out
+
+
+def _combine_act_and_historical(
+    rep: Reporter,
+    flow: Literal["in", "out"],
+    *,
+    include_historical: bool,
+) -> pd.DataFrame:
+    """Load ACT-based ``{flow}`` and optionally add ``historical+current``.
+
+    ``historical+current`` is ``{input,output} × historical_activity`` with
+    ``yv == ya``. Long frames are concatenated so later ``flow_to_iamc`` pivot
+    ``sum`` merges the same ``t|m|c|l`` / year cells (MESSAGE relation LHS).
+    """
+    act_key = f"{flow}:{_FLOW_KEY}"
+    frames: list[pd.DataFrame] = []
+
+    act = _get_flow_quantity_frame(rep, act_key)
+    if act is None:
+        log.warning("Could not retrieve ACT flow key %s", act_key)
+    elif not act.empty:
+        frames.append(act)
+
+    if include_historical:
+        hist = None
+        hist_key = None
+        for hk in _historical_candidate_keys(rep, flow):
+            hist = _get_flow_quantity_frame(rep, hk)
+            if hist is not None and not hist.empty:
+                hist_key = hk
+                break
+        if hist is not None and not hist.empty:
+            log.info(
+                "Including %s rows from %s (%d records)",
+                flow,
+                hist_key,
+                len(hist),
+            )
+            frames.append(hist)
+        else:
+            log.info(
+                "No historical %s via genno (%s); ACT-only",
+                flow,
+                _HISTORICAL_TAG,
+            )
+
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
 def genno_generic(
     rep: Reporter,
     model_name: str,
@@ -189,6 +289,7 @@ def genno_generic(
     *,
     flows: tuple[Literal["in", "out"], ...] = ("in", "out"),
     firstmodelyear: int | None = None,
+    include_historical: bool = True,
 ) -> pd.DataFrame:
     """Report all technology input/output flows as ``in|t|m|c|l`` / ``out|t|m|c|l``.
 
@@ -200,25 +301,30 @@ def genno_generic(
         Reporter quantities to export. Defaults to both ``in`` and ``out``.
     firstmodelyear
         If given, only activity years ``>= firstmodelyear`` are retained.
+    include_historical
+        If True (default), add ``{flow}:*:historical+current``
+        (``input``/``output`` × ``historical_activity``, ``yv == ya``) into the
+        same IAMC variables as ACT-based flows. Use this so near-term
+        calibration that sits in ``historical_activity`` (with ``ACT = 0``)
+        still appears in ribbon / dashboard exports.
 
     Notes
     -----
-    Data are retrieved at ``{flow}:nl-t-ya-m-c-l``, so ``yv`` is summed by the
-    reporter. Values are model-native magnitudes (no unit conversion).
+    ACT data are retrieved at ``{flow}:nl-t-ya-m-c-l``, so ``yv`` is summed by
+    the reporter. Values are model-native magnitudes (no unit conversion).
     """
     rep.set_filters()
     dfs: list[pd.DataFrame] = []
 
     for flow in flows:
-        key = f"{flow}:{_FLOW_KEY}"
-        try:
-            raw = rep.get(key)
-        except Exception as exc:
-            log.warning("Could not retrieve %s: %s", key, exc)
+        combined = _combine_act_and_historical(
+            rep, flow, include_historical=include_historical
+        )
+        if combined.empty:
             continue
 
         part = flow_to_iamc(
-            _flow_quantity_to_frame(raw),
+            combined,
             flow,
             model_name,
             scenario_name,

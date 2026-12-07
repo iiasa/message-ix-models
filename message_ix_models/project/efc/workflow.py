@@ -267,11 +267,12 @@ def generic_flow(
 ) -> message_ix.Scenario:
     """Write generic reporting to a local Excel file.
 
-    in and out flows for all technologies are reported, plus stoichiometric
-    ``in|{NH3,methanol tech}|*|hydrogen|captive`` rows, R12-regional
-    international shipping bunker demand (downscaled from ``R12_GLB``), and
-    selected ``inv_cost`` parameter rows (``inv_cost|{tech}`` with ``unit``).
-    in|/out| rows leave ``unit`` empty.
+    in and out flows for all technologies are reported (ACT +
+    ``historical_activity`` via genno ``historical+current``), plus
+    stoichiometric ``in|{NH3,methanol tech}|*|hydrogen|captive`` rows,
+    R12-regional international shipping bunker demand (downscaled from
+    ``R12_GLB``), and selected ``inv_cost`` parameter rows
+    (``inv_cost|{tech}`` with ``unit``). in|/out| rows leave ``unit`` empty.
     """
     from message_ix.report import Reporter
 
@@ -288,6 +289,7 @@ def generic_flow(
         scenario.model,
         scenario.scenario,
         firstmodelyear=scenario.firstmodelyear,
+        include_historical=True,
     )
     df = append_captive_hydrogen(df)
     df = append_regional_shipping(df, method="uniform_mix")
@@ -949,8 +951,7 @@ def generate(context: Context) -> Workflow:
         clone=c,
     )
     # Same scenario as the hydrogen build; every later scenario is cloned from it.
-    if nh3_fix:
-        name = wf.add_step("base_hydrogen nh3 fixed", name, fix_nh3)
+    name = wf.add_step("base_hydrogen nh3 fixed", name, fix_nh3)
     name = wf.add_step(
         "base_hydrogen solved",
         name,
