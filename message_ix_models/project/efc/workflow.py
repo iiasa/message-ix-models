@@ -951,7 +951,13 @@ def generate(context: Context) -> Workflow:
         clone=c,
     )
     # Same scenario as the hydrogen build; every later scenario is cloned from it.
-    name = wf.add_step("base_hydrogen nh3 fixed", name, fix_nh3)
+    name = wf.add_step(
+        "base_hydrogen nh3 fixed", 
+        name, 
+        fix_nh3,
+        target=f"{url}chn_base_hydrogen_nh3_fixed",
+        clone=c,
+    )
     name = wf.add_step(
         "base_hydrogen solved",
         name,
