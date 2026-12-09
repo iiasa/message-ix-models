@@ -82,6 +82,27 @@ Branch
 Development branch for EFC 2025 work (to be added)
 
 
+Levelised cost of production
+============================
+
+:mod:`.project.efc.levelised_cost` computes,
+for a solved scenario,
+the single-period levelised cost of each technology producing one commodity,
+for example ammonia or hydrogen,
+and plots it:
+a bar for the gross cost,
+a diamond for the cost net of by-product credits.
+The scenario is read without being checked out.
+
+.. code-block:: shell
+
+   mix-models --url "ixmp://PLATFORM/MODEL/SCENARIO#VERSION" efc levelised-cost \
+     --commodity NH3 --level secondary_material --year 2030 --unit "USD2005/t NH3"
+
+.. automodule:: message_ix_models.project.efc.levelised_cost
+   :members:
+
+
 EFC resource-origin estimates
 =============================
 

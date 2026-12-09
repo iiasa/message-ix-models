@@ -2,6 +2,7 @@
 
 import logging
 import re
+from pathlib import Path
 
 import click
 
@@ -107,3 +108,82 @@ def run(context, truncate_step, target_step, sens_growth, sens_cost, nh3_fix):
 
     # Run the workflow up to the specified target step
     wf.run(target_step)
+
+
+@cli.command("levelised-cost")
+@click.option("--commodity", required=True, help="Product commodity, e.g. NH3.")
+@click.option("--level", required=True, help="Product level, e.g. secondary_material.")
+@click.option("--node", default="R12_CHN", show_default=True)
+@click.option(
+    "--year",
+    "years",
+    type=int,
+    multiple=True,
+    required=True,
+    help="Period to cost; repeatable.",
+)
+@click.option(
+    "--unit",
+    required=True,
+    help=(
+        "Cost unit with its currency year: model costs per t for products in Mt, "
+        "per kWa in GWa; MESSAGEix-GLOBIOM costs are in 2005 USD (USD2005/t)."
+    ),
+)
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Output folder; default: the local data path.",
+)
+@click.pass_obj
+def levelised_cost(context, commodity, level, node, years, unit, out_dir):
+    """Single-period levelised cost of each technology producing a commodity.
+
+    Costs a plant built and run in each --year at that period's shadow prices; not a
+    lifetime cost. Give the solved scenario with --url, including its version (the
+    group's --scenario option is not used), for example:
+
+    \b
+    mix-models --url "ixmp://message-jdbc-pg/MODEL/SCENARIO#3" efc levelised-cost \\
+      --commodity NH3 --level secondary_material --year 2030 --unit "USD2005/t NH3"
+
+    The scenario is read without being checked out. Writes a CSV and a figure; see
+    message_ix_models.project.efc.levelised_cost for how to read them.
+    """
+    import ixmp
+
+    from . import levelised_cost as lc
+
+    info = context.core.scenario_info
+    if info.get("version") is None:
+        raise click.UsageError("--url must name the scenario version (…#VERSION)")
+    mp = ixmp.Platform(**context.core.platform_info)
+    try:
+        scen = lc.open_readonly(mp, info["model"], info["scenario"], info["version"])
+        years = sorted(set(years))
+        data = lc.load(scen, commodity, level, node, years)
+    finally:
+        mp.close_db()
+
+    table = lc.cost_table(data, commodity, level, node, years, unit)
+    out_dir = out_dir or context.get_local_path("efc", "levelised_cost")
+    stem = (
+        f"{info['model']}_{info['scenario']}_v{info['version']}"
+        f"_{commodity}_{level}_{node}"
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out_dir / f"{stem}.csv", index=False)
+    log.info(f"Wrote {out_dir / stem}.csv")
+    if table["gross"].isna().all():
+        log.warning("No technology could be costed; no figure written")
+        return
+    lc.plot(
+        table,
+        f"Single-period levelised cost of {commodity}@{level} in {node}, "
+        f"{info['scenario']} v{info['version']}",
+        unit,
+        out_dir / f"{stem}.png",
+    )
+    log.info(f"Wrote {out_dir / stem}.png")
