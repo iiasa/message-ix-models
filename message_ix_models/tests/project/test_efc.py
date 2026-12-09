@@ -557,7 +557,7 @@ def test_generate_nh3_step(nh3_context, nh3_fix: bool) -> None:
     if nh3_fix:
         assert wf.graph[step][0].action is workflow.fix_nh3
         assert base(step) == "base_hydrogen added"
-        assert base("base_hydrogen solved") == step
+        assert base("base_hydrogen shipping fixed") == step
     else:
         assert step not in wf.graph
         assert base("base_hydrogen solved") == "base_hydrogen added"
@@ -682,3 +682,116 @@ def test_fix_nh3_tolerance(scale, factor: float, accepted: bool) -> None:
         with pytest.raises(ValueError, match="hold neither"):
             workflow.fix_nh3(SimpleNamespace(), scenario)  # type: ignore[arg-type]
         assert scenario.written == []
+
+
+class ShipScenario(Nh3Scenario):
+    """Holds the shipping inputs ``fix_shipping_biomass`` reads."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        rows = [
+            ("biomass_trd", "R12_GLB", "M1", workflow.SHIP_BIOMASS_OLD),
+            ("coal_trd", "R12_GLB", "M1", workflow.SHIP_COAL_TRD),
+            # Outside the filter: must stay as it is
+            ("biomass_trd", "R12_GLB", "M2", workflow.SHIP_BIOMASS_OLD),
+        ]
+        self.frames["input"] = pd.DataFrame(
+            [
+                dict(
+                    node_loc=n,
+                    technology=t,
+                    year_vtg=y,
+                    year_act=y,
+                    mode=m,
+                    commodity="shp_solid",
+                    level="useful",
+                    value=v,
+                    unit="-",
+                )
+                for t, n, m, v in rows
+                for y in self.YEARS
+            ]
+        )
+
+
+def _ship(s: ShipScenario, technology: str, mode: str = "M1") -> pd.Series:
+    f = s.frames["input"]
+    return f.technology.eq(technology) & f["mode"].eq(mode)
+
+
+def test_fix_shipping_biomass() -> None:
+    scenario = ShipScenario()
+
+    assert workflow.fix_shipping_biomass(SimpleNamespace(), scenario) is scenario  # type: ignore[arg-type]
+
+    f = scenario.frames["input"]
+    assert scenario.transactions == [
+        ("Correct biomass_trd shipping input to coal_trd x 24/16", True)
+    ]
+    assert _written(scenario) == [("input", "biomass_trd")]
+    assert (
+        f.loc[_ship(scenario, "biomass_trd"), "value"] == workflow.SHIP_BIOMASS_NEW
+    ).all()
+    assert (
+        f.loc[_ship(scenario, "biomass_trd", "M2"), "value"]
+        == workflow.SHIP_BIOMASS_OLD
+    ).all()
+    assert (f.loc[_ship(scenario, "coal_trd"), "value"] == workflow.SHIP_COAL_TRD).all()
+
+
+def test_fix_shipping_biomass_already_applied(caplog) -> None:
+    scenario = ShipScenario()
+    workflow.fix_shipping_biomass(SimpleNamespace(), scenario)  # type: ignore[arg-type]
+    scenario.transactions.clear()
+    scenario.written.clear()
+
+    with caplog.at_level("INFO", logger=workflow.log.name):
+        workflow.fix_shipping_biomass(SimpleNamespace(), scenario)  # type: ignore[arg-type]
+
+    assert scenario.transactions == [] and scenario.written == []
+    assert "already corrected" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "technology, spoil, match",
+    [
+        ("biomass_trd", lambda v: v.iloc[:0], "biomass_trd shp_solid: no rows"),
+        ("biomass_trd", lambda v: v * 1.01, "biomass_trd shp_solid: 2 rows hold"),
+        (
+            "biomass_trd",
+            lambda v: v.where(v.index != v.index[-1], float("nan")),
+            "biomass_trd shp_solid: 2 rows hold",
+        ),
+        ("coal_trd", lambda v: v.iloc[:0], "coal_trd: no rows"),
+        ("coal_trd", lambda v: v * 1.01, "coal_trd: 2 rows hold"),
+    ],
+)
+def test_fix_shipping_biomass_refused_writes_nothing(technology, spoil, match) -> None:
+    scenario = ShipScenario()
+    f = scenario.frames["input"]
+    where = _ship(scenario, technology)
+    changed = spoil(f.loc[where, "value"])
+    scenario.frames["input"] = pd.concat(
+        [f[~where], f.loc[changed.index].assign(value=changed)]
+    )
+
+    with pytest.raises(ValueError, match=match):
+        workflow.fix_shipping_biomass(SimpleNamespace(), scenario)  # type: ignore[arg-type]
+
+    assert scenario.transactions == [] and scenario.written == []
+
+
+def test_shipping_numbers_pinned() -> None:
+    assert workflow.SHIP_BIOMASS_NEW == pytest.approx(0.026910120899273478, rel=1e-15)
+    assert workflow.SHIP_BIOMASS_NEW / workflow.SHIP_COAL_TRD == pytest.approx(1.5)
+
+
+def test_generate_shipping_step(nh3_context) -> None:
+    wf = workflow.generate(nh3_context)
+    step = "base_hydrogen shipping fixed"
+
+    assert wf.graph[step][0].action is workflow.fix_shipping_biomass
+    assert wf.graph[step][2] == "base_hydrogen nh3 fixed"
+    assert wf.graph["base_hydrogen solved"][2] == step
+    target = wf.guess_target(step, "scenario")[0]["scenario"]
+    assert target == "chn_base_hydrogen_shipping_fixed"

@@ -600,6 +600,52 @@ def fix_nh3(context: Context, scenario: message_ix.Scenario) -> message_ix.Scena
     return scenario
 
 
+# Shipping that traded biomass needs, per GWa traded, on R12_GLB. The shipping build
+# (message_data update_shipping.py, add_shp_energy) intends biomass to need 24/16
+# times coal's shipping per unit of energy, but applies the factor to biomass's share
+# of the bulk fleet, giving 0.7387: 41 times coal's. Corrected: coal's value x 24/16.
+SHIP_BIOMASS_FILTERS = dict(
+    node_loc=["R12_GLB"],
+    technology=["biomass_trd"],
+    commodity=["shp_solid"],
+    level=["useful"],
+    mode=["M1"],
+)
+SHIP_COAL_TRD = 0.017940080599515653
+SHIP_BIOMASS_OLD = 0.7386591264344885
+SHIP_BIOMASS_NEW = SHIP_COAL_TRD * 24 / 16
+
+
+def fix_shipping_biomass(
+    context: Context, scenario: message_ix.Scenario
+) -> message_ix.Scenario:
+    """Correct the shipping input of ``biomass_trd`` (:data:`SHIP_BIOMASS_NEW`).
+
+    Written only if every row holds :data:`SHIP_BIOMASS_OLD` and ``coal_trd`` holds
+    :data:`SHIP_COAL_TRD`, the value the correction derives from; skipped if every
+    row already holds the new value. Anything else raises :class:`ValueError` and
+    nothing is written.
+    """
+    coal = scenario.par(
+        "input", filters={**SHIP_BIOMASS_FILTERS, "technology": ["coal_trd"]}
+    )
+    _nh3_state(coal, SHIP_COAL_TRD, SHIP_COAL_TRD, "input coal_trd", rtol=1e-9)
+
+    rows = scenario.par("input", filters=SHIP_BIOMASS_FILTERS)
+    label = "input biomass_trd shp_solid"
+    if _nh3_state(rows, SHIP_BIOMASS_OLD, SHIP_BIOMASS_NEW, label, rtol=1e-9) == "new":
+        log.info("%s: already corrected, nothing written", label)
+        return scenario
+
+    with scenario.transact(
+        "Correct biomass_trd shipping input to coal_trd x 24/16",
+        discard_on_error=True,
+    ):
+        scenario.add_par("input", rows.assign(value=SHIP_BIOMASS_NEW))
+    log.info("%s: %d rows to %.6g", label, len(rows), SHIP_BIOMASS_NEW)
+    return scenario
+
+
 def build_other_efc_techs(
     context: Context, scenario: message_ix.Scenario
 ) -> message_ix.Scenario:
@@ -957,6 +1003,13 @@ def generate(context: Context) -> Workflow:
         name, 
         fix_nh3,
         target=f"{url}chn_base_hydrogen_nh3_fixed",
+        clone=c,
+    )
+    name = wf.add_step(
+        "base_hydrogen shipping fixed",
+        name,
+        fix_shipping_biomass,
+        target=f"{url}chn_base_hydrogen_shipping_fixed",
         clone=c,
     )
     name = wf.add_step(
