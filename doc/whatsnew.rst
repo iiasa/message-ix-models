@@ -4,6 +4,7 @@ What's new
 Next release
 ============
 
+- Add single-period levelised cost of production, :mod:`.project.efc.levelised_cost` (:pull:`582`).
 - Add IAMC code list :class:`~.iamc.structure.CL_SCENARIO_DIAGNOSTIC` (:pull:`501`).
 - New module :ref:`tools-newclimate` (:pull:`499`).
 - Add :class:`.model.water.Config` to collect water module settings (:pull:`509`).
