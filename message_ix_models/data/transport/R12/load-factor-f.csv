@@ -29,7 +29,7 @@ scenario, node,     technology, year, value
 *,        R12_PAO,  F ROAD,     2020,   8
 *,        R12_PAS,  F ROAD,     2020,   8
 *,        R12_RCPA, F ROAD,     2020,   8
-*,        R12_SAS,  F ROAD,     2020,   8
+*,        R12_SAS,  F ROAD,     2020,   10
 *,        R12_WEU,  F ROAD,     2020,   8
 *,        R12_AFR,  F ROAD,     2025,   8
 *,        R12_CHN,  F ROAD,     2025,   8
@@ -41,7 +41,7 @@ scenario, node,     technology, year, value
 *,        R12_PAO,  F ROAD,     2025,   8
 *,        R12_PAS,  F ROAD,     2025,   8
 *,        R12_RCPA, F ROAD,     2025,   8
-*,        R12_SAS,  F ROAD,     2025,   8
+*,        R12_SAS,  F ROAD,     2025,   10
 *,        R12_WEU,  F ROAD,     2025,   8
 *,        R12_AFR,  F RAIL,     2110, 2880
 *,        R12_CHN,  F RAIL,     2110, 2110
