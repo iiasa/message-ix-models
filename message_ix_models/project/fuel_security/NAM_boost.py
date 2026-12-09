@@ -19,27 +19,32 @@ from message_ix_models.tools.bilateralize.bare_to_scenario import *
 from message_ix_models.tools.bilateralize.load_and_solve import *
 from message_ix_models.project.fuel_security.gdx_cleanup import delete_gdx
 from message_ix_models.project.fuel_security.lt_contracts import remove_contract_bounds
+from message_ix_models.tools.bilateralize.utils import load_config
 
 import os
 
-# Bilateralized trade technologies that are not energy commodities
-NON_ENERGY_PREFIXES = ("battery", "li_")
+def boosted_trade_technologies() -> list[str]:
+    """Trade technologies covered by the NAM boost, from config.yaml (nam_boost)."""
+    config, _ = load_config(project_name = 'fuel_security', config_name = 'config.yaml')
+    return list(config['nam_boost']['technologies'])
 
 
 def boosted_export_outputs(scenario: message_ix.Scenario,
                            exporters: list[str],
-                           importers: list[str]) -> pd.DataFrame:
-    """Trade-level output rows of all energy exports from `exporters` to `importers`.
+                           importers: list[str],
+                           trade_technologies: list[str]) -> pd.DataFrame:
+    """Trade-level output rows of exports of `trade_technologies` from `exporters` to `importers`.
 
     Export technologies are named <trade_technology>_exp_<importer suffix> and have a
     single output row at the trade level, with node_dest = importer (see
     bilateralize.prepare_edit.build_output), so each row is one unit of exports.
     """
-    suffixes = tuple(f"_exp_{j.split('_')[-1].lower()}" for j in importers)
-    out = scenario.par("output", filters = {"node_loc": exporters, "node_dest": importers})
-    out = out[out["technology"].str.endswith(suffixes)
-              & ~out["technology"].str.startswith(NON_ENERGY_PREFIXES)
-              & (out["unit"] == "GWa")]
+    export_technologies = [f"{t}_exp_{j.split('_')[-1].lower()}"
+                           for t in trade_technologies for j in importers]
+    out = scenario.par("output", filters = {"node_loc": exporters,
+                                            "node_dest": importers,
+                                            "technology": export_technologies})
+    out = out[out["unit"] == "GWa"]
     return out
 
 
@@ -54,8 +59,8 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
     Args:
         base_scenario: Already-solved scenario to boost (e.g. a bilateralized or
             FSU-restricted fuel_security scenario).
-        bound_level_ej: Floor, in EJ, on total energy exports (all bilateralized
-            energy commodities, shipped and piped) from `bound_exporters` to
+        bound_level_ej: Floor, in EJ, on total exports of the trade technologies
+            listed under nam_boost in config.yaml from `bound_exporters` to
             `bound_importers` in `bound_year`. This is a total, not an increment
             over the base.
         solve_scenario: Whether to solve the resulting scenario.
@@ -70,7 +75,8 @@ def run_nam_boost_scenario(base_scenario: message_ix.Scenario,
     target_scenario.set_as_default()
 
     # Aggregate exports for bounds: copy each export output row to a tracking commodity
-    outputdf = boosted_export_outputs(base_scenario, bound_exporters, bound_importers)
+    outputdf = boosted_export_outputs(base_scenario, bound_exporters, bound_importers,
+                                      boosted_trade_technologies())
     bound_technologies = sorted(outputdf['technology'].unique())
     import_technologies = sorted({t.rsplit("_exp_", 1)[0] + "_imp" for t in bound_technologies})
     print(f"...boosted export technologies: {bound_technologies}")

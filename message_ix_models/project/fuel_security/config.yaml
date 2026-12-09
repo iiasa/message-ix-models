@@ -182,5 +182,15 @@ mea_conflict:
       - foil_shipped
       - loil_shipped
       - LNG_shipped
-      
-           
+
+# NAM export boost: trade technologies whose 2030 exports from NAM to WEU/EEU
+# count toward the boost floor (and have their 2030 activity constraints lifted)
+nam_boost:
+  technologies:
+    - LNG_shipped
+    - coal_shipped
+    - crudeoil_shipped
+    - eth_shipped
+    - foil_shipped
+    - loil_shipped
+    - biomass_shipped
