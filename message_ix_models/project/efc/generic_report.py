@@ -525,6 +525,8 @@ _BUNKER_EXPORT_TECH: dict[str, str] = {
     "foil_occ_bunker": "foil_exp",
     "LNG_bunker": "LNG_exp",
     "LNG_occ_bunker": "LNG_exp",
+    "loil_bunker": "loil_exp",
+    "loil_occ_bunker": "loil_exp",
     "meth_bunker": "meth_exp",
     "eth_bunker": "eth_exp",
     "NH3_bunker": "export_NH3",
