@@ -8,7 +8,6 @@ description = "Tools for the MESSAGEix-GLOBIOM family of models"
 authors = [{ name = "IIASA Energy, Climate, and Environment (ECE) Program" }]
 maintainers = [
   { name = "Paul Natsuo Kishimoto", email = "mail@paul.kishimoto.name" },
-  { name = "Fridolin Glatter", email = "glatter@iiasa.ac.at" },
 ]
 readme = "README.rst"
 classifiers = [
