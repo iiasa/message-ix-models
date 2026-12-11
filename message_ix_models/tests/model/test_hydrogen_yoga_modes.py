@@ -52,11 +52,8 @@ def _apply_restored_rows(
 
 @pytest.mark.parametrize(
     "technology, expected_before, expected_broadcast, corrected",
-    [
-        ("h2_elec_alk", 22.4808762904, 47.4569524165, True),
-        ("h2_elec_pem", 21.8641399185, 46.8402160446, True),
-        ("h2_elec_soe", 0.04595100725, 0.32165705075, True),
-    ],
+    # Only alkaline carries history: the parent's 2010 rows, on M1.
+    [("h2_elec_alk", 6.2440190315, 43.7081332207, True)],
 )
 def test_restore_real_electrolyser_history(
     technology: str,
