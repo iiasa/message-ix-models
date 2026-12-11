@@ -3,9 +3,9 @@
 # Example cli command:
 # mix-models efc run --from="base" "baseline_sf reported" --dry-run
 # mix-models efc run --cost hi "baseline_sf reported"
-# mix-models efc run --no-nh3-fix "baseline_sf reported"
 
 import logging
+from collections.abc import Iterable
 from pathlib import Path
 
 import message_ix  # type: ignore
@@ -396,10 +396,9 @@ def build_hydrogen(
     return scenario
 
 
-# Ammonia calibration (CLI --nh3-fix/--no-nh3-fix). The EFC workflow clones a
-# scenario that already carries the materials data and never runs the materials
-# build, so the values below are written into the scenario rather than into
-# data/material/ammonia/data_R12.csv.
+# Ammonia calibration. The EFC workflow clones a scenario that already carries the
+# materials data and never runs the materials build, so the values below are written
+# into the scenario rather than into data/material/ammonia/data_R12.csv.
 #
 # technology, parameter, commodity, value the scenario holds, corrected value, in
 # GWa per Mt NH3. Source: Tunå, Hulteberg and Ahlgren (2014), doi:10.1002/ep.11886,
@@ -566,13 +565,14 @@ def fix_nh3(context: Context, scenario: message_ix.Scenario) -> message_ix.Scena
     the new ones in every row; anything else raises :class:`ValueError` and nothing
     is written.
 
-    A restart with ``--from`` at or after this step neither applies nor checks these
-    changes: the scenario keeps what it has. A restart from ``"base_hydrogen
-    added"`` runs this step on the default version of ``chn_base_hydrogen``, which
-    ``"base_hydrogen solved"`` has normally solved in place. If that version holds
-    the old values, the write fails on check-out ("This Scenario has a solution");
-    if it holds the new ones, this step writes nothing and the solve step then
-    fails on the existing solution.
+    The workflow runs this at ``"base_hydrogen nh3 fixed"`` on
+    ``chn_base_hydrogen_nh3_fixed``, a clone of the hydrogen build without solution;
+    ``"base_hydrogen shipping fixed"`` clones it to
+    ``chn_base_hydrogen_shipping_fixed``, which ``"base_hydrogen solved"`` solves and
+    every later scenario derives from. A restart with ``--from`` at or after this
+    step neither applies nor checks these changes: the scenario keeps what it has. A
+    restart from ``"base_hydrogen added"`` clones the default version of
+    ``chn_base_hydrogen`` afresh and runs this step on the clone.
     """
     table = load_electr_nh3_cost()
     updates = [
@@ -666,17 +666,173 @@ _SHIPPING_IMO_BOUND = 15.0
 _SHIPPING_IMO_YEAR_START = 2070
 _SHIPPING_IMO_YEAR_END = 2110
 
+# R12_GLB CO₂ bound held in ``add_1p5c``, which copies ``bound_emission`` and
+# ``tax_emission`` from the source scenario, the global 1.5 °C scenario
+# ``MESSAGEix-GLOBIOM-GAINS 2.1-BMT-R12 NGFS C2`` / ``o_1p5c_locdr_t3``
+# (:data:`_1P5C_SOURCE_MODEL` / :data:`_1P5C_SOURCE_SCENARIO`). Its R12_GLB TCE_CO2
+# bound, which covers the CO₂ booked on R12_GLB (shipping and trade), is lowest in
+# 2055 (102.0 Mt C in 2050, 87.9 in 2055, 103.6 in 2060), then rises (199.9 in 2070,
+# 654.3 in 2110) and no longer binds. From 2070 it is held at the stored value of a
+# reference year, by default 2060, the net-zero year, or at a given value in Mt C/yr
+# (then set the year to None: giving both is an error). :func:`generate` passes these
+# to both ``add_1p5c`` steps; a sensitivity run changes them or adds a step with
+# other arguments.
+_GLB_CO2_HOLD_YEAR: int | None = 2060
+_GLB_CO2_VALUE: float | None = None
+# Lowest given value accepted, against a slipped decimal; the source scenario's lowest
+# R12_GLB bound is 87.9 Mt C/yr (2055)
+_GLB_CO2_VALUE_MIN = 50.0
+_GLB_CO2_FILTERS = {
+    "node": ["R12_GLB"],
+    "type_emission": ["TCE_CO2"],
+    "type_tec": ["all"],
+}
+_GLB_CO2_YEAR_START = 2070
+_GLB_CO2_YEAR_END = 2110
+# Unit of a given value, as the source scenario stores the bound
+_GLB_CO2_UNIT = "Mt C/yr"
 
-def add_1p5c(context: Context, scenario: message_ix.Scenario) -> message_ix.Scenario:
+
+def _glb_co2_level(
+    year: int | None = None, value: float | None = None
+) -> tuple[int | None, float | None]:
+    """Return ``(year, None)`` or ``(None, value)`` for the R12_GLB CO₂ bound.
+
+    *year* is the reference year whose stored bound is held, default
+    :data:`_GLB_CO2_HOLD_YEAR`; it must come before :data:`_GLB_CO2_YEAR_START`.
+    *value*, in :data:`_GLB_CO2_UNIT`, replaces the reference year and must be
+    finite and at least :data:`_GLB_CO2_VALUE_MIN`. Giving both, or neither while
+    :data:`_GLB_CO2_HOLD_YEAR` is None, raises :class:`ValueError`.
+    """
+    if year is not None and value is not None:
+        raise ValueError(
+            f"glb_co2_year {year!r} and glb_co2_value {value!r}: give one, not both"
+        )
+    if value is not None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError(f"glb_co2_value must be a number, got {value!r}")
+        if not (np.isfinite(value) and value >= _GLB_CO2_VALUE_MIN):
+            raise ValueError(
+                f"glb_co2_value must be finite and at least {_GLB_CO2_VALUE_MIN} "
+                f"{_GLB_CO2_UNIT}, got {value}"
+            )
+        return None, float(value)
+    year = _GLB_CO2_HOLD_YEAR if year is None else year
+    if year is None:
+        raise ValueError(
+            "no R12_GLB CO2 level: set one of _GLB_CO2_HOLD_YEAR and _GLB_CO2_VALUE"
+        )
+    if isinstance(year, bool) or not isinstance(year, int):
+        raise TypeError(f"glb_co2_year must be an integer year, got {year!r}")
+    if year >= _GLB_CO2_YEAR_START:
+        raise ValueError(
+            f"glb_co2_year must be before {_GLB_CO2_YEAR_START}, got {year}"
+        )
+    return year, None
+
+
+def _glb_co2_bound_rows(
+    existing: pd.DataFrame,
+    model_years: Iterable[int],
+    year: int | None,
+    value: float | None,
+) -> pd.DataFrame:
+    """R12_GLB TCE_CO2 ``bound_emission`` rows from :data:`_GLB_CO2_YEAR_START`.
+
+    *existing* holds the R12_GLB TCE_CO2 ``all`` rows. Returns those for
+    :data:`_GLB_CO2_YEAR_START` to :data:`_GLB_CO2_YEAR_END`, with ``type_year`` as
+    stored and ``value`` set to the stored row of *year*, or to *value* (see
+    :func:`_glb_co2_level`). Raises :class:`ValueError` unless the row of *year* is
+    single and positive, each of *model_years* in the range has one row, all rows
+    carry the unit of that row (of *value*: :data:`_GLB_CO2_UNIT`), and every
+    replaced value is above the held level: the bound may only tighten.
+    """
+    label = "bound_emission R12_GLB TCE_CO2 all"
+    # type_year also holds "cumulative"
+    type_year = pd.to_numeric(existing["type_year"], errors="coerce")
+
+    if value is None:
+        hold = existing[type_year == year]
+        if len(hold) != 1 or not hold["value"].iloc[0] > 0:
+            raise ValueError(
+                f"{label} {year}: need one positive row, found {hold['value'].tolist()}"
+            )
+        value, unit = float(hold["value"].iloc[0]), hold["unit"].iloc[0]
+        held = f"the {year} level {value}"
+    else:
+        unit, held = _GLB_CO2_UNIT, f"the given value {value}"
+
+    label += f" {_GLB_CO2_YEAR_START}–{_GLB_CO2_YEAR_END}"
+    rows = existing[type_year.between(_GLB_CO2_YEAR_START, _GLB_CO2_YEAR_END)]
+    want = sorted(
+        y
+        for y in map(int, model_years)
+        if _GLB_CO2_YEAR_START <= y <= _GLB_CO2_YEAR_END
+    )
+    have = sorted(map(int, pd.to_numeric(rows["type_year"])))
+    if rows.empty or have != want:
+        raise ValueError(f"{label}: rows for years {have}, model years are {want}")
+    if not (rows["unit"] == unit).all():
+        raise ValueError(
+            f"{label}: units {sorted(set(rows['unit']))}, {held} is in {unit!r}"
+        )
+    loose = rows[~(rows["value"] > value)]
+    if not loose.empty:
+        raise ValueError(
+            f"{label}: {held} would not tighten the bound in "
+            f"{loose['type_year'].tolist()} (stored {loose['value'].tolist()})"
+        )
+    return rows.assign(value=value)
+
+
+def add_1p5c(
+    context: Context,
+    scenario: message_ix.Scenario,
+    glb_co2_year: int | None = None,
+    glb_co2_value: float | None = None,
+) -> message_ix.Scenario:
     """Copy 1p5c emission constraints and cap international shipping CO₂.
 
     Adds ``bound_emission`` and ``tax_emission`` data from the donor scenario,
-    then caps ``R12_GLB`` / ``CO2_shipping_IMO`` / ``bunkers`` at 15.
+    then caps ``R12_GLB`` / ``CO2_shipping_IMO`` / ``bunkers`` at 15 and holds the
+    bound ``R12_GLB`` / ``TCE_CO2`` / ``all`` from 2070 at its stored value in
+    *glb_co2_year* (default 2060) or at *glb_co2_value* in Mt C/yr. The scenario it
+    copies from, the source scenario, is the global 1.5 °C scenario
+    ``MESSAGEix-GLOBIOM-GAINS 2.1-BMT-R12 NGFS C2`` / ``o_1p5c_locdr_t3``
+    (:data:`_1P5C_SOURCE_MODEL` / :data:`_1P5C_SOURCE_SCENARIO`).
+
+    The arguments, and that bound as the copy will leave it, are checked
+    before anything is written (:func:`_glb_co2_level`, :func:`_glb_co2_bound_rows`):
+    a refusal raises :class:`ValueError` or :class:`TypeError` and this function
+    writes nothing.
+
+    The workflow runs this at "nz2060 added" and "nz2060_sf added" with
+    :data:`_GLB_CO2_HOLD_YEAR` and :data:`_GLB_CO2_VALUE`, which act only when the
+    step runs. Each step has already cloned its target and made the clone the
+    default version, so a refused step leaves a default ``chn_nz2060`` /
+    ``chn_nz2060_sf_growth_*_cost_*`` (the suffix is added for every sensitivity
+    level, mid/mid included) without any net-zero bounds. Restart with
+    ``--from "baseline added"`` / ``--from "baseline_sf added"``, so the step clones
+    afresh; never with ``--from`` at the refused step, which keeps the scenario as it
+    is and solves it without these bounds. The same holds for any restart at or after
+    either step: the scenario keeps the bound it has.
     """
+    glb_co2_year, glb_co2_value = _glb_co2_level(glb_co2_year, glb_co2_value)
     source = message_ix.Scenario(
         scenario.platform,
         _1P5C_SOURCE_MODEL,
         _1P5C_SOURCE_SCENARIO,
+    )
+
+    # The R12_GLB bound as the copy will leave it (the source scenario's rows in
+    # place of any of the scenario's own), checked before anything is written
+    key = ["node", "type_emission", "type_tec", "type_year"]
+    own = scenario.par("bound_emission", filters=_GLB_CO2_FILTERS)
+    copied = source.par("bound_emission", filters=_GLB_CO2_FILTERS)
+    own = own[~own.set_index(key).index.isin(copied.set_index(key).index)]
+    glb = copied if own.empty else pd.concat([own, copied], ignore_index=True)
+    rows = _glb_co2_bound_rows(
+        glb, scenario.set("year").tolist(), glb_co2_year, glb_co2_value
     )
 
     from message_ix_models.tools.remove_emission_bounds import (
@@ -740,6 +896,20 @@ def add_1p5c(context: Context, scenario: message_ix.Scenario) -> message_ix.Scen
         len(years),
         years[0] if years else "?",
         years[-1] if years else "?",
+    )
+
+    origin = f"stored {glb_co2_year}" if glb_co2_value is None else "given"
+    held = f"{rows['value'].iloc[0]} {rows['unit'].iloc[0]} ({origin} value)"
+    with scenario.transact(
+        f"Hold R12_GLB TCE_CO2 bound_emission from {_GLB_CO2_YEAR_START} at {held}"
+    ):
+        scenario.add_par("bound_emission", rows)
+    log.info(
+        "add_1p5c: bound_emission R12_GLB/TCE_CO2/all=%s, %d years %s–%s",
+        held,
+        len(rows),
+        _GLB_CO2_YEAR_START,
+        _GLB_CO2_YEAR_END,
     )
 
     return scenario
@@ -814,14 +984,6 @@ def _sens_from_context(context: Context) -> tuple[str, str]:
             f"sens_cost must be one of {_SENS_COST_LEVELS}, got {cost!r}"
         )
     return growth, cost
-
-
-def _nh3_fix_from_context(context: Context) -> bool:
-    """Return ``context.nh3_fix`` (CLI ``--nh3-fix/--no-nh3-fix``, default on)."""
-    nh3_fix = getattr(context, "nh3_fix", True)
-    if not isinstance(nh3_fix, bool):
-        raise TypeError(f"nh3_fix must be True or False, got {nh3_fix!r}")
-    return nh3_fix
 
 
 def _sens_tag(growth: str, cost: str) -> str:
@@ -944,7 +1106,8 @@ def generate(context: Context) -> Workflow:
     configure_context(context)
     context.anchor_data_file = "20260828efc_current_policy.csv"
     growth, cost = _sens_from_context(context)
-    nh3_fix = _nh3_fix_from_context(context)
+    # Refuse a bad R12_GLB CO₂ level before any step runs
+    _glb_co2_level(_GLB_CO2_HOLD_YEAR, _GLB_CO2_VALUE)
 
     # EFC workflow: clone the parent scenario on specific ixmp platform.
     #
@@ -997,7 +1160,8 @@ def generate(context: Context) -> Workflow:
         target=f"{url}chn_base_hydrogen",
         clone=c,
     )
-    # Same scenario as the hydrogen build; every later scenario is cloned from it.
+    # Each fix clones the scenario before; "base_hydrogen solved" solves the last
+    # clone, chn_base_hydrogen_shipping_fixed, and every later scenario derives from it.
     name = wf.add_step(
         "base_hydrogen nh3 fixed", 
         name, 
@@ -1052,6 +1216,8 @@ def generate(context: Context) -> Workflow:
         add_1p5c,
         target=f"{url}chn_nz2060",
         clone=dict(keep_solution=False),
+        glb_co2_year=_GLB_CO2_HOLD_YEAR,
+        glb_co2_value=_GLB_CO2_VALUE,
     )
 
     name = wf.add_step(
@@ -1060,6 +1226,8 @@ def generate(context: Context) -> Workflow:
         add_1p5c,
         target=f"{url}{_with_sens_suffix('chn_nz2060_sf', growth, cost)}",
         clone=dict(keep_solution=False, shift_first_model_year=2030),
+        glb_co2_year=_GLB_CO2_HOLD_YEAR,
+        glb_co2_value=_GLB_CO2_VALUE,
     )
 
     name = wf.add_step(
