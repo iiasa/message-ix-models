@@ -1,12 +1,28 @@
 What's new
 **********
 
-Next release
-============
+.. Next release
+.. ============
 
-- :mod:`message_ix_models` supports and is tested with `Python 3.15 <https://www.python.org/downloads/release/python-3150/>`__ (:pull:`574`),
-  released 2026-10-09.
-- Support for Python 3.10 is dropped (:pull:`574`), as it has reached end-of-life.
+v2026.12.11
+===========
+
+- Per :ref:`policy-upstream-versions`:
+
+  - :mod:`message_ix_models` supports and is tested with:
+
+    - `Python 3.15 <https://www.python.org/downloads/release/python-3150/>`__ (:pull:`574`),
+      released 2026-10-09.
+    - :mod:`ixmp` and :mod:`message_ix_models` versions 3.12.0 (:pull:`???`),
+      released 2026-12-11.
+
+  - Support is dropped for:
+
+    - Python 3.10 (:pull:`574`), as it has reached end-of-life.
+      The minimum supported Python version is 3.11.
+    - :mod:`ixmp` and :mod:`message_ix` versions 3.8 (:pull:`???`).
+      The minimum supported version of both packages is 3.9.0.
+
 - Fix import of :mod:`message_ix_models` without :mod:`plotnine` (:issue:`323`, :issue:`540`, :pull:`547`).
 - Add IAMC code list :class:`~.iamc.structure.CL_SCENARIO_DIAGNOSTIC` (:pull:`501`).
 - New module :ref:`tools-newclimate` (:pull:`499`).
