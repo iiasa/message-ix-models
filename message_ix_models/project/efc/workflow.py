@@ -569,7 +569,7 @@ def fix_nh3(context: Context, scenario: message_ix.Scenario) -> message_ix.Scena
     ``chn_base_hydrogen_nh3_fixed``, a clone of the hydrogen build without solution;
     ``"base_hydrogen shipping fixed"`` clones it to
     ``chn_base_hydrogen_shipping_fixed``, which ``"base_hydrogen solved"`` solves and
-    every later scenario is cloned from. A restart with ``--from`` at or after this
+    every later scenario derives from. A restart with ``--from`` at or after this
     step neither applies nor checks these changes: the scenario keeps what it has. A
     restart from ``"base_hydrogen added"`` clones the default version of
     ``chn_base_hydrogen`` afresh and runs this step on the clone.
@@ -796,10 +796,10 @@ def add_1p5c(
     Adds ``bound_emission`` and ``tax_emission`` data from the donor scenario,
     then caps ``R12_GLB`` / ``CO2_shipping_IMO`` / ``bunkers`` at 15 and holds the
     bound ``R12_GLB`` / ``TCE_CO2`` / ``all`` from 2070 at its stored value in
-    *glb_co2_year* (default 2060) or at *glb_co2_value* in Mt C/yr. The donor
-    (source) scenario is the global 1.5 °C scenario ``MESSAGEix-GLOBIOM-GAINS
-    2.1-BMT-R12 NGFS C2`` / ``o_1p5c_locdr_t3`` (:data:`_1P5C_SOURCE_MODEL` /
-    :data:`_1P5C_SOURCE_SCENARIO`).
+    *glb_co2_year* (default 2060) or at *glb_co2_value* in Mt C/yr. The scenario it
+    copies from, the source scenario, is the global 1.5 °C scenario
+    ``MESSAGEix-GLOBIOM-GAINS 2.1-BMT-R12 NGFS C2`` / ``o_1p5c_locdr_t3``
+    (:data:`_1P5C_SOURCE_MODEL` / :data:`_1P5C_SOURCE_SCENARIO`).
 
     The arguments, and that bound as the copy will leave it, are checked
     before anything is written (:func:`_glb_co2_level`, :func:`_glb_co2_bound_rows`):
@@ -810,11 +810,12 @@ def add_1p5c(
     :data:`_GLB_CO2_HOLD_YEAR` and :data:`_GLB_CO2_VALUE`, which act only when the
     step runs. Each step has already cloned its target and made the clone the
     default version, so a refused step leaves a default ``chn_nz2060`` /
-    ``chn_nz2060_sf`` without any net-zero bounds. Restart with ``--from "baseline
-    added"`` / ``--from "baseline_sf added"``, so the step clones afresh; never with
-    ``--from`` at the refused step, which keeps the scenario as it is and solves it
-    without these bounds. The same holds for any restart at or after either step:
-    the scenario keeps the bound it has.
+    ``chn_nz2060_sf_growth_*_cost_*`` (the suffix is added for every sensitivity
+    level, mid/mid included) without any net-zero bounds. Restart with
+    ``--from "baseline added"`` / ``--from "baseline_sf added"``, so the step clones
+    afresh; never with ``--from`` at the refused step, which keeps the scenario as it
+    is and solves it without these bounds. The same holds for any restart at or after
+    either step: the scenario keeps the bound it has.
     """
     glb_co2_year, glb_co2_value = _glb_co2_level(glb_co2_year, glb_co2_value)
     source = message_ix.Scenario(
