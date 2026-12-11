@@ -544,72 +544,24 @@ def nh3_context(test_context, monkeypatch):
     return test_context
 
 
-@pytest.mark.parametrize("nh3_fix", [True, False])
-def test_generate_nh3_step(nh3_context, nh3_fix: bool) -> None:
-    test_context = nh3_context
-    test_context.nh3_fix = nh3_fix
-    wf = workflow.generate(test_context)
+def test_generate_nh3_step(nh3_context) -> None:
+    wf = workflow.generate(nh3_context)
 
     def base(step: str) -> str:
         return wf.graph[step][2]
 
     step = "base_hydrogen nh3 fixed"
-    if nh3_fix:
-        assert wf.graph[step][0].action is workflow.fix_nh3
-        assert base(step) == "base_hydrogen added"
-        assert base("base_hydrogen shipping fixed") == step
-    else:
-        assert step not in wf.graph
-        assert base("base_hydrogen solved") == "base_hydrogen added"
+    assert wf.graph[step][0].action is workflow.fix_nh3
+    assert base(step) == "base_hydrogen added"
+    assert base("base_hydrogen shipping fixed") == step
 
-    # A restart with --from at or after the step loads the hydrogen build's scenario
-    for name in ([step] if nh3_fix else []) + ["base_hydrogen solved"]:
-        assert wf.guess_target(name, "scenario")[0]["scenario"] == "chn_base_hydrogen"
-
-
-def test_generate_nh3_step_same_chain_otherwise(nh3_context) -> None:
-    test_context = nh3_context
-    graphs = {}
-    for nh3_fix in (True, False):
-        test_context.nh3_fix = nh3_fix
-        graphs[nh3_fix] = workflow.generate(test_context).graph
-
-    step = "base_hydrogen nh3 fixed"
-    assert set(graphs[True]) - set(graphs[False]) == {step}
-    for name in set(graphs[False]) - {"base_hydrogen solved"}:
-        if isinstance(graphs[False][name], tuple):
-            (a, *rest), (b, *rest_b) = graphs[True][name], graphs[False][name]
-            assert rest == rest_b, name
-            assert (a.action, a.scenario_info) == (b.action, b.scenario_info), name
-
-
-def test_generate_nh3_fix_must_be_bool() -> None:
-    with pytest.raises(TypeError, match="nh3_fix must be True or False"):
-        workflow._nh3_fix_from_context(SimpleNamespace(nh3_fix="no"))  # type: ignore[arg-type]
-    assert workflow._nh3_fix_from_context(SimpleNamespace()) is True  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize(
-    "option, expected", [([], True), (["--nh3-fix"], True), (["--no-nh3-fix"], False)]
-)
-def test_cli_nh3_fix(monkeypatch, mix_models_cli, option, expected) -> None:
-    seen = []
-
-    class StubWorkflow(dict):
-        def describe(self, target):
-            return target
-
-        def run(self, target):
-            seen.append(("run", target))
-
-    def generate(context):
-        seen.append(("nh3_fix", context.nh3_fix))
-        return StubWorkflow({"base": None})
-
-    monkeypatch.setattr(workflow, "generate", generate)
-    mix_models_cli.assert_exit_0(["efc", "run", *option, "base"])
-
-    assert seen == [("nh3_fix", expected), ("run", "base")]
+    # The scenario a restart with --from at each step loads
+    targets = {
+        step: "chn_base_hydrogen_nh3_fixed",
+        "base_hydrogen solved": "chn_base_hydrogen_shipping_fixed",
+    }
+    for name, target in targets.items():
+        assert wf.guess_target(name, "scenario")[0]["scenario"] == target
 
 
 def test_nh3_numbers_pinned() -> None:

@@ -3,7 +3,6 @@
 # Example cli command:
 # mix-models efc run --from="base" "baseline_sf reported" --dry-run
 # mix-models efc run --cost hi "baseline_sf reported"
-# mix-models efc run --no-nh3-fix "baseline_sf reported"
 
 import logging
 from pathlib import Path
@@ -396,10 +395,9 @@ def build_hydrogen(
     return scenario
 
 
-# Ammonia calibration (CLI --nh3-fix/--no-nh3-fix). The EFC workflow clones a
-# scenario that already carries the materials data and never runs the materials
-# build, so the values below are written into the scenario rather than into
-# data/material/ammonia/data_R12.csv.
+# Ammonia calibration. The EFC workflow clones a scenario that already carries the
+# materials data and never runs the materials build, so the values below are written
+# into the scenario rather than into data/material/ammonia/data_R12.csv.
 #
 # technology, parameter, commodity, value the scenario holds, corrected value, in
 # GWa per Mt NH3. Source: Tunå, Hulteberg and Ahlgren (2014), doi:10.1002/ep.11886,
@@ -566,13 +564,14 @@ def fix_nh3(context: Context, scenario: message_ix.Scenario) -> message_ix.Scena
     the new ones in every row; anything else raises :class:`ValueError` and nothing
     is written.
 
-    A restart with ``--from`` at or after this step neither applies nor checks these
-    changes: the scenario keeps what it has. A restart from ``"base_hydrogen
-    added"`` runs this step on the default version of ``chn_base_hydrogen``, which
-    ``"base_hydrogen solved"`` has normally solved in place. If that version holds
-    the old values, the write fails on check-out ("This Scenario has a solution");
-    if it holds the new ones, this step writes nothing and the solve step then
-    fails on the existing solution.
+    The workflow runs this at ``"base_hydrogen nh3 fixed"`` on
+    ``chn_base_hydrogen_nh3_fixed``, a clone of the hydrogen build without solution;
+    ``"base_hydrogen shipping fixed"`` clones it to
+    ``chn_base_hydrogen_shipping_fixed``, which ``"base_hydrogen solved"`` solves and
+    every later scenario is cloned from. A restart with ``--from`` at or after this
+    step neither applies nor checks these changes: the scenario keeps what it has. A
+    restart from ``"base_hydrogen added"`` clones the default version of
+    ``chn_base_hydrogen`` afresh and runs this step on the clone.
     """
     table = load_electr_nh3_cost()
     updates = [
@@ -816,14 +815,6 @@ def _sens_from_context(context: Context) -> tuple[str, str]:
     return growth, cost
 
 
-def _nh3_fix_from_context(context: Context) -> bool:
-    """Return ``context.nh3_fix`` (CLI ``--nh3-fix/--no-nh3-fix``, default on)."""
-    nh3_fix = getattr(context, "nh3_fix", True)
-    if not isinstance(nh3_fix, bool):
-        raise TypeError(f"nh3_fix must be True or False, got {nh3_fix!r}")
-    return nh3_fix
-
-
 def _sens_tag(growth: str, cost: str) -> str:
     return f"growth_{growth}_cost_{cost}"
 
@@ -944,7 +935,6 @@ def generate(context: Context) -> Workflow:
     configure_context(context)
     context.anchor_data_file = "20260828efc_current_policy.csv"
     growth, cost = _sens_from_context(context)
-    nh3_fix = _nh3_fix_from_context(context)
 
     # EFC workflow: clone the parent scenario on specific ixmp platform.
     #
@@ -997,7 +987,8 @@ def generate(context: Context) -> Workflow:
         target=f"{url}chn_base_hydrogen",
         clone=c,
     )
-    # Same scenario as the hydrogen build; every later scenario is cloned from it.
+    # Each fix clones the scenario before; "base_hydrogen solved" solves the last
+    # clone, chn_base_hydrogen_shipping_fixed, and every later scenario derives from it.
     name = wf.add_step(
         "base_hydrogen nh3 fixed", 
         name, 
