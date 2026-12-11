@@ -747,3 +747,360 @@ def test_generate_shipping_step(nh3_context) -> None:
     assert wf.graph["base_hydrogen solved"][2] == step
     target = wf.guess_target(step, "scenario")[0]["scenario"]
     assert target == "chn_base_hydrogen_shipping_fixed"
+
+
+BOUND_KEY = ["node", "type_emission", "type_tec", "type_year"]
+BOUND_YEARS = (2020, 2025, 2030, 2035, 2040, 2045, 2050, 2055, 2060)
+BOUND_YEARS += (2070, 2080, 2090, 2100, 2110)
+# R12_GLB TCE_CO2 all in the source scenario of add_1p5c, as on the reference
+# net-zero scenario after the copy (it has no rows before 2030)
+GLB_TCE_CO2 = {
+    2030: 218.297918,
+    2035: 190.248359,
+    2040: 148.671062,
+    2045: 118.593511,
+    2050: 101.986969,
+    2055: 87.941382,
+    2060: 103.648667,
+    2070: 199.923886,
+    2080: 315.004369,
+    2090: 456.731404,
+    2100: 593.481215,
+    2110: 654.250175,
+}
+
+
+def _bound_rows(node, emission, tec, values: dict, unit: str) -> list[dict]:
+    return [
+        dict(
+            node=node,
+            type_emission=emission,
+            type_tec=tec,
+            type_year=str(y),
+            value=v,
+            unit=unit,
+        )
+        for y, v in values.items()
+    ]
+
+
+def _source_bound_emission() -> pd.DataFrame:
+    chn = {2030: 2502.0, 2040: 910.0, 2050: 167.0, 2060: -107.0, 2070: -200.0}
+    return pd.DataFrame(
+        _bound_rows("R12_GLB", "TCE_CO2", "all", GLB_TCE_CO2, "Mt C/yr")
+        + _bound_rows("R12_GLB", "TCE_CO2", "all", {"cumulative": 5000.0}, "Mt C")
+        # Another type_tec on the same node and emission: not part of the bound
+        + _bound_rows("R12_GLB", "TCE_CO2", "bunkers", {2070: 50.0}, "Mt C/yr")
+        + _bound_rows("R12_CHN", "TCE_CO2", "all", chn, "Mt C/yr")
+    )
+
+
+def _imo(years) -> pd.DataFrame:
+    """The IMO cap of 15 in `years`, unit as the scenario holds it."""
+    values = dict.fromkeys(years, 15.0)
+    return pd.DataFrame(
+        _bound_rows("R12_GLB", "CO2_shipping_IMO", "bunkers", values, "MtC")
+    )
+
+
+class BoundScenario:
+    """Holds ``bound_emission`` keyed as the platform does, ``type_year`` a string."""
+
+    def __init__(self, frames: dict[str, pd.DataFrame]) -> None:
+        self.frames = frames
+        self.platform = object()
+        self.model, self.scenario = "model", "scenario"
+        self.transactions: list[str] = []
+
+    def par(self, name: str, filters: dict | None = None) -> pd.DataFrame:
+        frame = self.frames.get(name, pd.DataFrame(columns=BOUND_KEY))
+        for column, wanted in (filters or {}).items():
+            frame = frame[frame[column].isin(wanted)]
+        return frame.copy()
+
+    def set(self, name: str) -> pd.Series:
+        assert name == "year"
+        return pd.Series(BOUND_YEARS)
+
+    @contextmanager
+    def transact(self, message: str, discard_on_error: bool = False):
+        self.transactions.append(message)
+        yield
+
+    def add_par(self, name: str, rows: pd.DataFrame) -> None:
+        rows = rows.assign(type_year=rows["type_year"].astype(str))
+        key = [c for c in rows.columns if c not in ("value", "unit")]
+        self.frames[name] = (
+            pd.concat([self.frames.get(name), rows], ignore_index=True)
+            .drop_duplicates(subset=key, keep="last")
+            .reset_index(drop=True)
+        )
+
+    def remove_par(self, name: str, rows: pd.DataFrame) -> None:
+        frame = self.frames[name]
+        gone = frame.set_index(BOUND_KEY).index.isin(rows.set_index(BOUND_KEY).index)
+        self.frames[name] = frame[~gone].reset_index(drop=True)
+
+
+def _run_add_1p5c(
+    monkeypatch, source_bounds: pd.DataFrame, own: pd.DataFrame | None = None
+) -> BoundScenario:
+    """The scenario add_1p5c runs on: the IMO cap from 2090, and `own` rows if any."""
+    source_scenario = BoundScenario({"bound_emission": source_bounds})
+
+    def source(platform, model, scenario):
+        assert (model, scenario) == (
+            workflow._1P5C_SOURCE_MODEL,
+            workflow._1P5C_SOURCE_SCENARIO,
+        )
+        return source_scenario
+
+    monkeypatch.setattr(workflow.message_ix, "Scenario", source)
+    frames = [_imo((2090, 2100, 2110))] + ([] if own is None else [own])
+    return BoundScenario({"bound_emission": pd.concat(frames, ignore_index=True)})
+
+
+def _assert_bounds_equal(have: pd.DataFrame, want: pd.DataFrame) -> None:
+    """Same rows, values and units; values exactly, so a rounded value fails."""
+
+    def ordered(frame: pd.DataFrame) -> pd.DataFrame:
+        frame = frame.sort_values(BOUND_KEY).reset_index(drop=True)
+        return frame[BOUND_KEY + ["value", "unit"]]
+
+    pd.testing.assert_frame_equal(ordered(have), ordered(want), check_exact=True)
+
+
+HELD_YEARS = ["2070", "2080", "2090", "2100", "2110"]
+
+
+def _expected_after(held: float) -> pd.DataFrame:
+    """bound_emission after add_1p5c: copied rows, IMO cap 2070-2110, the held rows."""
+    expected = pd.concat(
+        [_source_bound_emission(), _imo(map(int, HELD_YEARS))], ignore_index=True
+    )
+    replaced = _glb(expected) & expected.type_year.isin(HELD_YEARS)
+    assert replaced.sum() == 5
+    expected.loc[replaced, "value"] = held
+    return expected
+
+
+@pytest.mark.parametrize(
+    "options, held, origin",
+    [
+        ({}, 103.648667, "stored 2060 value"),
+        ({"glb_co2_year": 2050}, 101.986969, "stored 2050 value"),
+        ({"glb_co2_year": 2055}, 87.941382, "stored 2055 value"),
+        ({"glb_co2_value": 150.0}, 150.0, "given value"),
+        # The floor itself is accepted
+        ({"glb_co2_value": 50.0}, 50.0, "given value"),
+    ],
+)
+def test_add_1p5c_holds_glb_co2_bound(monkeypatch, options, held, origin) -> None:
+    scenario = _run_add_1p5c(monkeypatch, _source_bound_emission())
+
+    result = workflow.add_1p5c(SimpleNamespace(), scenario, **options)  # type: ignore[arg-type]
+
+    assert result is scenario
+    _assert_bounds_equal(scenario.frames["bound_emission"], _expected_after(held))
+    assert scenario.transactions == [
+        "Copy bound_emission and tax_emission from donor scenario",
+        "Cap R12_GLB CO2_shipping_IMO bunkers bound_emission",
+        f"Hold R12_GLB TCE_CO2 bound_emission from 2070 at {held} Mt C/yr ({origin})",
+    ]
+
+
+def test_add_1p5c_glb_co2_bound_over_own_rows(monkeypatch) -> None:
+    """Own rows that the source scenario also has are replaced by the copy."""
+    own = pd.DataFrame(
+        _bound_rows("R12_GLB", "TCE_CO2", "all", {2060: 5.0, 2070: 999.0}, "Mt C/yr")
+    )
+    scenario = _run_add_1p5c(monkeypatch, _source_bound_emission(), own)
+
+    workflow.add_1p5c(SimpleNamespace(), scenario)  # type: ignore[arg-type]
+
+    _assert_bounds_equal(scenario.frames["bound_emission"], _expected_after(103.648667))
+
+
+def _glb(frame: pd.DataFrame, year: str | None = None) -> pd.Series:
+    where = (
+        frame.node.eq("R12_GLB")
+        & frame.type_emission.eq("TCE_CO2")
+        & frame.type_tec.eq("all")
+    )
+    return where if year is None else where & frame.type_year.eq(year)
+
+
+def _drop(year: str):
+    def spoil(f: pd.DataFrame) -> pd.DataFrame:
+        return f[~_glb(f, year)]
+
+    return spoil
+
+
+def _drop_all_glb(f: pd.DataFrame) -> pd.DataFrame:
+    return f[~_glb(f)]
+
+
+def _extra_2075(f: pd.DataFrame) -> pd.DataFrame:
+    return pd.concat([f, f[_glb(f, "2070")].assign(type_year="2075")])
+
+
+def _set(year: str, column: str, value: object):
+    def spoil(f: pd.DataFrame) -> pd.DataFrame:
+        f = f.copy()
+        f.loc[_glb(f, year), column] = value
+        return f
+
+    return spoil
+
+
+def _as_is(f: pd.DataFrame) -> pd.DataFrame:
+    return f
+
+
+VALUE_150 = {"glb_co2_value": 150.0}
+
+
+@pytest.mark.parametrize(
+    "spoil, options, match",
+    [
+        (_drop("2090"), {}, r"rows for years \[2070, 2080, 2100, 2110\]"),
+        (_drop("2060"), {}, r"2060: need one positive row, found \[\]"),
+        (_drop_all_glb, {}, r"2060: need one positive row, found \[\]"),
+        (_set("2060", "value", float("nan")), {}, r"2060: need one positive row"),
+        (_set("2060", "value", -5.0), {}, r"2060: need one positive row, found \[-5"),
+        (_set("2060", "value", 0.0), {}, r"2060: need one positive row, found \[0.0"),
+        (_extra_2075, {}, r"rows for years \[2070, 2075, 2080"),
+        (_set("2080", "unit", "Mt CO2/yr"), {}, r"units \['Mt C/yr', 'Mt CO2/yr'\]"),
+        (_set("2060", "unit", "Mt CO2/yr"), {}, r"103.648667 is in 'Mt CO2/yr'"),
+        (_set("2070", "value", 103.648667), {}, r"tighten the bound in \['2070'\]"),
+        (_set("2100", "value", 50.0), {}, r"tighten the bound in \['2100'\]"),
+        (_set("2110", "value", float("nan")), {}, r"tighten the bound in \['2110'\]"),
+        # Another reference year: no stored row, or a level that loosens 2070
+        (_as_is, {"glb_co2_year": 2025}, r"2025: need one positive row, found \[\]"),
+        (
+            _set("2050", "value", 300.0),
+            {"glb_co2_year": 2050},
+            r"the 2050 level 300.0 would not tighten the bound in \['2070'\]",
+        ),
+        # A given value: above a stored bound, or rows in another unit
+        (
+            _as_is,
+            {"glb_co2_value": 250.0},
+            r"the given value 250.0 would not tighten the bound in \['2070'\]",
+        ),
+        (_set("2080", "unit", "Mt CO2/yr"), VALUE_150, r"150.0 is in 'Mt C/yr'"),
+        (_drop("2090"), VALUE_150, r"rows for years \[2070, 2080, 2100, 2110\]"),
+    ],
+)
+def test_add_1p5c_glb_co2_bound_refused(monkeypatch, spoil, options, match) -> None:
+    scenario = _run_add_1p5c(monkeypatch, spoil(_source_bound_emission()))
+    before = scenario.frames["bound_emission"].copy()
+
+    with pytest.raises(ValueError, match=match):
+        workflow.add_1p5c(SimpleNamespace(), scenario, **options)  # type: ignore[arg-type]
+
+    # Refused before the copy: the scenario is as add_1p5c found it
+    assert scenario.transactions == []
+    pd.testing.assert_frame_equal(scenario.frames["bound_emission"], before)
+
+
+def test_add_1p5c_glb_co2_bound_own_row_refused(monkeypatch) -> None:
+    """An own row that the source scenario does not replace is checked too."""
+    own = pd.DataFrame(_bound_rows("R12_GLB", "TCE_CO2", "all", {2075: 300.0}, "x"))
+    scenario = _run_add_1p5c(monkeypatch, _source_bound_emission(), own)
+    before = scenario.frames["bound_emission"].copy()
+
+    with pytest.raises(ValueError, match=r"rows for years \[2070, 2075, 2080"):
+        workflow.add_1p5c(SimpleNamespace(), scenario)  # type: ignore[arg-type]
+
+    assert scenario.transactions == []
+    pd.testing.assert_frame_equal(scenario.frames["bound_emission"], before)
+
+
+@pytest.mark.parametrize(
+    "options, error, match",
+    [
+        ({"glb_co2_year": 2050, "glb_co2_value": 150.0}, ValueError, "not both"),
+        ({"glb_co2_year": 2060, "glb_co2_value": 150.0}, ValueError, "not both"),
+        ({"glb_co2_year": 2070}, ValueError, "before 2070, got 2070"),
+        ({"glb_co2_year": 2110}, ValueError, "before 2070, got 2110"),
+        ({"glb_co2_year": "2060"}, TypeError, "integer year"),
+        ({"glb_co2_year": True}, TypeError, "integer year"),
+        ({"glb_co2_value": 0.0}, ValueError, "at least 50.0 Mt C/yr, got 0.0"),
+        ({"glb_co2_value": -1.0}, ValueError, "at least 50.0 Mt C/yr, got -1.0"),
+        # A slipped decimal: below the floor
+        ({"glb_co2_value": 49.99}, ValueError, "at least 50.0 Mt C/yr, got 49.99"),
+        ({"glb_co2_value": 10.365}, ValueError, "at least 50.0 Mt C/yr, got 10.365"),
+        ({"glb_co2_value": float("nan")}, ValueError, "finite and at least 50.0"),
+        ({"glb_co2_value": float("inf")}, ValueError, "finite and at least 50.0"),
+        ({"glb_co2_value": "150"}, TypeError, "must be a number"),
+        ({"glb_co2_value": True}, TypeError, "must be a number"),
+    ],
+)
+def test_add_1p5c_glb_co2_options_refused_first(
+    monkeypatch, options, error, match
+) -> None:
+    scenario = _run_add_1p5c(monkeypatch, _source_bound_emission())
+    before = scenario.frames["bound_emission"].copy()
+
+    with pytest.raises(error, match=match):
+        workflow.add_1p5c(SimpleNamespace(), scenario, **options)  # type: ignore[arg-type]
+
+    assert scenario.transactions == []
+    pd.testing.assert_frame_equal(scenario.frames["bound_emission"], before)
+
+
+def test_glb_co2_bound_rows_refuses_two_2060_rows() -> None:
+    # Not possible on a platform, which keys the rows, so the helper is called directly
+    frame = _source_bound_emission()
+    frame = frame[_glb(frame)]
+    frame = pd.concat([frame, frame[_glb(frame, "2060")].assign(value=110.0)])
+
+    with pytest.raises(ValueError, match=r"2060: need one positive row, found \[103"):
+        workflow._glb_co2_bound_rows(frame, BOUND_YEARS, 2060, None)
+
+
+@pytest.mark.parametrize(
+    "year, value",
+    [(2060, None), (2050, None), (None, 150.0)],
+)
+def test_generate_passes_glb_co2_constants(nh3_context, monkeypatch, year, value):
+    monkeypatch.setattr(workflow, "_GLB_CO2_HOLD_YEAR", year)
+    monkeypatch.setattr(workflow, "_GLB_CO2_VALUE", value)
+
+    wf = workflow.generate(nh3_context)
+
+    for step in ("nz2060 added", "nz2060_sf added"):
+        assert wf.graph[step][0].action is workflow.add_1p5c
+        assert wf.graph[step][0].kwargs == {
+            "glb_co2_year": year,
+            "glb_co2_value": value,
+        }
+
+
+def test_generate_glb_co2_defaults(nh3_context) -> None:
+    """Unchanged constants hold the stored 2060 value."""
+    wf = workflow.generate(nh3_context)
+
+    for step in ("nz2060 added", "nz2060_sf added"):
+        assert wf.graph[step][0].kwargs == {"glb_co2_year": 2060, "glb_co2_value": None}
+
+
+@pytest.mark.parametrize(
+    "year, value, error, match",
+    [
+        (2060, 150.0, ValueError, "not both"),
+        (2070, None, ValueError, "before 2070, got 2070"),
+        (None, 0.0, ValueError, "finite and at least 50.0"),
+        (None, None, ValueError, "set one of _GLB_CO2_HOLD_YEAR and _GLB_CO2_VALUE"),
+    ],
+)
+def test_generate_glb_co2_constants_refused(
+    nh3_context, monkeypatch, year, value, error, match
+) -> None:
+    monkeypatch.setattr(workflow, "_GLB_CO2_HOLD_YEAR", year)
+    monkeypatch.setattr(workflow, "_GLB_CO2_VALUE", value)
+
+    with pytest.raises(error, match=match):
+        workflow.generate(nh3_context)
