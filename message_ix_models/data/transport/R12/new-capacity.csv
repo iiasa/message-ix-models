@@ -146,11 +146,12 @@ R12_MEA,  ICE_conv,   2020,     2.569833648
 R12_NAM,  ICE_conv,   2005,     14.2
 R12_NAM,  ICE_conv,   2010,     14.28
 R12_NAM,  ICE_conv,   2015,     16.6
-R12_NAM,  ICE_conv,   2020,     14.71890652
+R12_NAM,  ICE_conv,   2020,     14.719
+R12_NAM,  ICE_conv,   2025,     15.121
 R12_PAO,  ICE_conv,   2005,     5.615403
 R12_PAO,  ICE_conv,   2010,     5.1048088
 R12_PAO,  ICE_conv,   2015,     5.2454674
-R12_PAO,  ICE_conv,   2020,     5.057919592
+R12_PAO,  ICE_conv,   2020,     5.0579
 R12_PAS,  ICE_conv,   2005,     2.340128
 R12_PAS,  ICE_conv,   2010,     2.5077206
 R12_PAS,  ICE_conv,   2015,     3.5354078
