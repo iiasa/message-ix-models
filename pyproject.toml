@@ -34,11 +34,11 @@ dependencies = [
   "click",
   "colorama",
   # When the minimum is greater than the minimum via message_ix. Currently:
-  # - message_ix >= 3.8.0 → ixmp >= 3.8.0 → genno >= 1.16"
-  # - message_ix >= 3.8.0 → genno >= 1.18.1"
+  # - message_ix >= 3.9.0 → ixmp >= 3.8.0 → genno >= 1.20"
+  # - message_ix >= 3.9.0 → genno >= 1.20"
   "genno >= 1.25",
   "iam_units >= 2023.9.11",
-  "message_ix >= 3.8",
+  "message_ix >= 3.9",
   "pooch",
   "pyam-iamc >= 0.6",
   "pyarrow",
