@@ -73,8 +73,10 @@ level_1:
     components: [ prod_ethy_sc_naphtha, prod_ethy_sc_ago, prod_ethy_sc_vgo, prod_ethy_sc_eth, prod_ethy_sc_prop]
   Chemicals|High-Value Chemicals|Propylene|Steam Cracking:
     short: prod_propy_sc
+    # The propane mode of the steam cracker is `prod_propy_sc_prop` (prod.yaml). `prod_propy_cc_prop` is
+    # catalytic cracking, which `Chemicals|High-Value Chemicals|Propylene` above already adds on its own.
     components:
-      [ prod_propy_sc_naphtha, prod_propy_sc_ago, prod_propy_sc_vgo, prod_propy_sc_eth, prod_propy_cc_prop]
+      [ prod_propy_sc_naphtha, prod_propy_sc_ago, prod_propy_sc_vgo, prod_propy_sc_eth, prod_propy_sc_prop]
   Chemicals|High-Value Chemicals|BTX|Steam Cracking:
     short: prod_btx_sc
     components:
