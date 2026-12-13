@@ -4,13 +4,14 @@ See :ref:`transport-data-files` for documentation of the input data flows.
 """
 
 import logging
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache, partial
 from itertools import chain
 from operator import le
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, cast
 
 import genno
 import pandas as pd
@@ -34,11 +35,15 @@ from message_ix_models.util import (
 )
 from message_ix_models.util.sdmx import DATAFLOW, STORE, Dataflow
 
+from .util import EXTRAPOLATE
+
 if TYPE_CHECKING:
     import sdmx.message
     import sdmx.model.common
     from genno.types import AnyQuantity
     from sdmx.model.v21 import Code
+
+    from .config import Config
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +73,7 @@ class IEA_Future_of_Trucks(ExoDataSource):
     @dataclass
     class Options(BaseOptions):
         measure: str = "0"
-        convert_units: Optional[str] = None
+        convert_units: str | None = None
 
     options: Options
 
@@ -162,7 +167,7 @@ class MaybeAdaptR11Source(ExoDataSource):
     #: Mapping from :attr:`.measures` entries to file names.
     filename: Mapping[str, str] = dict()
 
-    _adapter: Optional[Callable] = None
+    _adapter: Callable | None = None
 
     def __init__(self, *args, **kwargs) -> None:
         from .util import region_path_fallback
@@ -233,31 +238,39 @@ class MERtoPPP(MaybeAdaptR11Source):
     filename = {"MERtoPPP": "mer-to-ppp.csv"}
 
 
-class PDT_CAP(ExoDataSource):
-    """Projected passenger-distance traveled (PDT) per capita.
+class MultiFile(ExoDataSource):
+    """Source that locates a file within a directory based on a scenario label.
 
     This source locates data in files named, for instance,
-    :file:`message_ix_models/data/transport/{nodes}/pdt-cap/{scenario}.csv`.
+    :file:`message_ix_models/data/transport/{nodes}/{dirname}/{scenario}.csv`.
     """
 
     @dataclass
     class Options(BaseOptions):
+        #: Transport configuration.
+        config: "Config | None" = None
+
         #: ID of the node code list.
         nodes: str = ""
 
-        #: Scenario identifier.
-        scenario: str = ""
+    options: Options
 
-    key = Key("P activity:n-t-y:exo")
-    units = "km / year"
+    #: Subdirectory of :file:`message_ix_models/data/transport/{nodes}` containing data
+    #: files.
+    dirname: str = ""
+
+    units: str
 
     def __init__(self, *args, **kwargs) -> None:
-        opt = self.Options.from_args(self, *args, **kwargs)
+        opt = self.options = self.Options.from_args(self, *args, **kwargs)
         self.path = package_data_path(
-            "transport", opt.nodes, "pdt-cap", f"{opt.scenario}.csv"
+            "transport", opt.nodes, self.dirname, self.filename
         )
-        log.info(f"PDT data from {self.path}")
-        assert self.path.exists()
+        msg = f"{type(self).__name__} data from {self.path}"
+        if self.path.exists():
+            log.info(msg)
+        else:
+            raise FileNotFoundError(msg)
 
     def get(self) -> "AnyQuantity":
         from genno.operator import load_file
@@ -265,6 +278,74 @@ class PDT_CAP(ExoDataSource):
         return load_file(
             self.path, dims=RENAME_DIMS, name=self.key.name, units=self.units
         )
+
+    @property
+    def filename(self) -> str:
+        """Subclasses **must** implement this method to construct a file name."""
+        raise NotImplementedError
+
+    def transform(self, c: "Computer", base_key: Key) -> Key:  # pragma: no cover
+        c.add(self.key, base_key)
+        return self.key
+
+
+class LoadFactorLDV(MultiFile):
+    """Load factor (occupancy) of LDVs.
+
+    This source locates data in files named, for instance,
+    :file:`message_ix_models/data/transport/{nodes}/load-factor-ldv/{scenario}.csv`.
+
+    Units are implicitly passengers per vehicle.
+    """
+
+    key = Key("load factor ldv:n-y:exo")
+
+    dirname = "load-factor-ldv"
+    units = "dimensionless"
+
+    @property
+    def filename(self) -> str:
+        assert self.options.config
+        label = self.options.config.label
+
+        # Apply sequential replacements
+        for pattern, repl in (
+            ("^M ", ""),  # No distinction for materials scenarios
+            ("^DIGSY-WORST-C", str(self.options.config.ssp)),  # Use the respective SSP
+            ("^(LED)-SSP.$", r"\1"),  # For LED-SSP labels, use common 'LED
+            (r"^(SSP_\d+)\.(\d)", r"\1_\2"),  # "SSP_2024.1" → "SSP_2024_1"
+            (r"^((SSP|DIGSY)[\w-]+)( \w*)*$", r"\1"),  # Remove trailing suffix (" foo")
+        ):
+            label = re.sub(pattern, repl, label)
+
+        return label + ".csv"
+
+    def transform(self, c: "Computer", base_key: Key) -> Key:
+        from . import factor
+
+        # Interpolate on "y" dimension
+        c.add(self.key[0], "interpolate", base_key, "y::coords", **EXTRAPOLATE)
+
+        # Insert a scaling factor that varies according to SSP
+        c.apply(factor.insert, self.key[0], name="ldv load factor", target=self.key)
+        return self.key
+
+
+class PDT_CAP(MultiFile):
+    """Projected passenger-distance traveled (PDT) per capita.
+
+    This source locates data in files named, for instance,
+    :file:`message_ix_models/data/transport/{nodes}/pdt-cap/{scenario}.csv`.
+    """
+
+    dirname = "pdt-cap"
+    key = Key("P activity:n-t-y:exo")
+    units = "km / year"
+
+    @property
+    def filename(self) -> str:
+        assert self.options.config
+        return re.sub("^(LED)-SSP.$", r"\1", self.options.config.label) + ".csv"
 
     def transform(self, c: "Computer", base_key: Key) -> Key:
         from .key import pdt_nyt, pop
@@ -623,7 +704,7 @@ demand_scale = _input_dataflow(
 )
 
 elasticity_f = _input_dataflow(
-    key="elasticity:scenario-n-y:F+exo",
+    key="elasticity:scenario-n-t-y:F+exo",
     id="elasticity_f",
     path="elasticity-f",
     name="‘Elasticity’ of freight activity with respect to GDP(PPP)",
@@ -727,6 +808,13 @@ input_base = _input_dataflow(
     units="GWa",
 )
 
+input_cap_new = _input_dataflow(
+    key="input_cap_new:scenario-n-t-y-c:transport+exo",
+    name="Material input associated with new transport vehicles",
+    required=False,
+    units="kg / vehicle",
+)
+
 input_ref_ldv = _input_dataflow(
     path="ldv-input-ref",
     key="fuel economy:nl-m:ldv+ref",
@@ -749,13 +837,6 @@ lifetime_ldv = _input_dataflow(
 Transport, this quantity had the additional dimension of driver_type, and values were 20
 years for driver_type='average', 15 y for 'moderate', and 10 y for 'frequent'.""",
     units="year",
-)
-
-load_factor_ldv = _input_dataflow(
-    key="load factor ldv:scenario-n-y:exo",
-    name="Load factor (occupancy) of LDVs",
-    description="""Units are implicitly passengers per vehicle.""",
-    units="dimensionless",
 )
 
 load_factor_nonldv = _input_dataflow(
@@ -825,6 +906,14 @@ speed = _input_dataflow(
 - This is the mean value for all vehicles of all technologies for the given mode.
 - The code that handles this file interpolates on the ‘year’ dimension.""",
     units="km / hour",
+)
+
+stock_cap = _input_dataflow(
+    key="stock:n-t-y:cap+exo",
+    path="stock-cap",
+    name="Vehicle stock per capita",
+    description="",
+    units="vehicle/capita",
 )
 
 t_share_ldv = _input_dataflow(

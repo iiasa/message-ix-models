@@ -2,6 +2,7 @@
 
 import logging
 import re
+from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 from datetime import datetime
@@ -11,8 +12,9 @@ from enum import Enum, Flag, auto
 from enum import EnumMeta as EnumType
 from functools import cache
 from importlib.metadata import version
+from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Optional, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Generic, TypeVar, cast
 from warnings import warn
 
 import sdmx
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
     import pint
     from genno import Computer, Key
     from sdmx.message import StructureMessage
+    from sdmx.model.common import Item
 
     from message_ix_models.types import KeyLike
 
@@ -41,7 +44,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-CodeLike = Union[str, common.Code]
+CodeLike = str | common.Code
+MaintainableT = TypeVar("MaintainableT", bound=common.MaintainableArtefact)
 
 #: Collection of :class:`.Dataflow` instances.
 DATAFLOW: dict[str, "Dataflow"] = {}
@@ -55,7 +59,7 @@ class AnnotationsMixIn:
     """Mix-in for dataclasses to allow (de)serializing as SDMX annotations."""
 
     # TODO Type with overrides: list → list
-    def get_annotations(self, _rtype: Union[type[list], type[dict]]):
+    def get_annotations(self, _rtype: type[list] | type[dict]):
         """Return a collection of :class:`.Annotation` for the fields of the object.
 
         Returns
@@ -79,7 +83,7 @@ class AnnotationsMixIn:
 
     @classmethod
     def from_obj(
-        cls: type["Self"], obj: common.AnnotableArtefact, globals: Optional[dict] = None
+        cls: type["Self"], obj: common.AnnotableArtefact, globals: dict | None = None
     ) -> "Self":
         """Return a new instance of `cls` given an AnnotableArtefact `obj`."""
         args = []
@@ -158,14 +162,14 @@ class Dataflow:
         self,
         *,
         module: str,
-        id: Optional[str] = None,
+        id: str | None = None,
         name: str,
         units: str,
-        description: Optional[str] = None,
-        key: Optional["KeyLike"] = None,
-        dims: Optional[tuple[str, ...]] = None,
+        description: str | None = None,
+        key: "KeyLike | None" = None,
+        dims: tuple[str, ...] | None = None,
         i_o: FLAG = FLAG.IN,
-        path: Union[str, tuple[str, ...], None] = None,
+        path: str | tuple[str, ...] | None = None,
         required: bool = True,
         # Used only for creation
         replace: bool = False,
@@ -403,6 +407,70 @@ class Dataflow:
         # template =
 
 
+class StructureFactory(ABC, Generic[MaintainableT]):
+    """Class to generate an SDMX structural metadata artefact.
+
+    Subclasses **must**:
+
+    1. Parametrize the generic type for a specific subclass of
+       :class:`sdmx.model.common.MaintainableArtefact`.
+    2. Give values for the :attr:`urn` and :attr:`version` attributes.
+    3. Define a concrete method :meth:`create`.
+
+    …and **may** define other attributes and methods as necessary to achieve (3). Note
+    that StructureFactory classes are never instantiated, so :py:`__init__` and similar
+    methods **should** not be used.
+
+    User code **may** then call :py:`CL_EXAMPLE.get()` to either retrieve the latest
+    version of the artefact from file, or refresh and store the latest version using
+    (3).
+    """
+
+    #: Partial URN for the artefact that is returned, excluding the version.
+    urn: str
+
+    #: Version.
+    version: str
+
+    @classmethod
+    def get(cls, *, force: bool = False) -> MaintainableT:
+        """Retrieve the artefact, possibly from file.
+
+        The highest version of the artefact with :attr:`urn` is loaded using from file
+        using :func:`read`.
+
+        If the artefact from file has a version that does not match :attr:`version`
+        **or** if :py:`force=True`, :meth:`create` is called to regenerate a complete
+        and up-to-date version of the artefact as of :attr:`version`. This updated
+        version is stored using :func:`write`.
+        """
+        existing = read(cls.urn)
+
+        if existing.version != cls.version or force:
+            result = cls.create()
+
+            # Touch up `existing` for a fair comparison
+            existing.maintainer = result.maintainer
+
+            # Compare `existing` and `result`
+            if not existing.compare(result, strict=True):
+                # `result` somehow differs from `existing`:
+                # - `existing` is an older version; cls.version has been bumped.
+                # - Some other change to cls.generate()`
+
+                # Save the new version
+                write(result)
+
+            return result
+        else:
+            return existing
+
+    @classmethod
+    @abstractmethod
+    def create(cls) -> MaintainableT:
+        """Create and return the artefact."""
+
+
 T = TypeVar("T", bound=Enum)
 
 
@@ -471,17 +539,22 @@ class ItemSchemeEnumType(EnumType):
         # Transfer class dct private members
         enum_dct.update(dct)
 
+        urn_name = dict()  # URNLookupEnum._urn_name attribute
+        aliases = set()  # Tuple of (original name, aliased name)
+
         # Populate the class member dictionary and URN → member name mapping
-        _urn_name = dict()
-
         if any(issubclass(c, Flag) for c in bases):
-            # Ensure the 0 member is NONE, not any of the codes
-            enum_dct["NONE"] = 0
-        for i, item in enumerate(scheme, start=1):
-            _urn_name[item.urn] = item.id
-            enum_dct[item.id] = auto()
+            enum_dct["NONE"] = 0  # Ensure the 0 member is NONE, not any of the codes
+        for item in scheme:
+            enum_dct[item.id] = auto()  # The enum member and its value
+            urn_name[item.urn] = item.id  # URN → name mapping
 
-        # Create the class
+            # Possible aliased name
+            alias = (item.id, item.id.replace("-", "_"))
+            if 2 == len(set(alias)):  # aliased name is different from original name
+                aliases.add(alias)
+
+        # Create the class and the Enum special members
         enum_class = cast(
             type["URNLookupEnum"],
             super(ItemSchemeEnumType, metacls).__new__(
@@ -490,14 +563,22 @@ class ItemSchemeEnumType(EnumType):
         )
 
         # Store the _urn_name mapping
-        setattr(enum_class, "_urn_name", _urn_name)
+        setattr(enum_class, "_urn_name", urn_name)
+        # Add aliases
+        for a, b in aliases:
+            existing = enum_class.__dict__[a]
+            if hasattr(existing, "_add_alias_"):
+                # Python 3.13 (?) or later
+                existing._add_alias_(b)
+            else:
+                setattr(enum_class, b, existing)
 
         return enum_class
 
 
 # FIXME Reduce complexity from 13 → ≤11
 def as_codes(  # noqa: C901
-    data: Union[list[str], dict[str, CodeLike]],
+    data: list[str] | dict[str, CodeLike],
 ) -> list[common.Code]:
     """Convert `data` to a :class:`list` of :class:`.Code` objects.
 
@@ -624,13 +705,13 @@ def eval_anno(obj: common.AnnotableArtefact, id: str):
         return value
 
 
-def get(urn: str) -> Optional["common.MaintainableArtefact"]:
+def get(urn: str) -> "common.MaintainableArtefact | None":
     """Return an object given its URN."""
     full_urn = sdmx.urn.expand(urn)
     return STORE.get(sdmx.urn.URN(full_urn).id)
 
 
-def get_cl(name: str, context: Optional["Context"] = None) -> "common.Codelist":
+def get_cl(name: str, context: "Context | None" = None) -> "common.Codelist":
     """Return a code list."""
     from message_ix_models.model.structure import get_codes
 
@@ -757,7 +838,7 @@ def get_concept(string: str, *, cs_urn: tuple[str, ...] = tuple()) -> "common.Co
         filter(
             None,
             cast(
-                Iterable[Optional["common.ItemScheme"]],
+                Iterable["common.ItemScheme | None"],
                 [get("ConceptScheme=IIASA_ECE:CS_MESSAGE_IX_MODELS")]
                 + [get(u) for u in cs_urn],
             ),
@@ -777,7 +858,7 @@ def get_concept(string: str, *, cs_urn: tuple[str, ...] = tuple()) -> "common.Co
 
 
 @cache
-def get_version(with_dev: Optional[bool] = True) -> str:
+def get_version(with_dev: bool | None = True) -> str:
     """Return a :class:`sdmx.model.common.Version` for :mod:`message_ix_models`.
 
     .. todo:: Remove :py:`str(...)` once sdmx1 > 2.21.1 can handle Version.
@@ -793,8 +874,19 @@ def get_version(with_dev: Optional[bool] = True) -> str:
     return str(common.Version(tmp))
 
 
-def read(urn: str, base_dir: Optional["PathLike"] = None):
-    """Read SDMX object from package data given its `urn`."""
+def leaf_ids(obj: "Item") -> list[str]:
+    """Recursively collect leaf IDs."""
+    return list(chain(*[leaf_ids(c) if len(c.child) else (c.id,) for c in obj.child]))
+
+
+def read(urn: str, base_dir: "PathLike | None" = None):
+    """Read SDMX object from package data given its `urn`.
+
+    Glob matching is used, so that any path that matches `urn` with a prefix or suffix
+    is included. If more than one path matches, a message is logged, and the path that
+    sorts last is used; usually this will be the highest version among multiple versions
+    of a URN.
+    """
     # Identify a path that matches `urn`
     base_dir = Path(base_dir or package_data_path("sdmx"))
     urn = urn.replace(":", "_")  # ":" invalid on Windows
@@ -804,9 +896,10 @@ def read(urn: str, base_dir: Optional["PathLike"] = None):
 
     if len(paths) > 1:
         log.info(
-            f"Match {paths[0].relative_to(base_dir)} for {urn!r}; {len(paths) - 1} "
+            f"Match {paths[-1].relative_to(base_dir)} for {urn!r}; {len(paths) - 1} "
             "other result(s)"
         )
+        paths = paths[-1:]
 
     try:
         with open(paths[0], "rb") as f:
@@ -820,8 +913,10 @@ def read(urn: str, base_dir: Optional["PathLike"] = None):
         except StopIteration:
             pass
 
+    raise NameError(urn)
 
-def write(obj, base_dir: Optional["PathLike"] = None, basename: Optional[str] = None):
+
+def write(obj, base_dir: "PathLike | None" = None, basename: str | None = None) -> None:
     """Store an SDMX object as package data."""
     base_dir = Path(base_dir or package_data_path("sdmx"))
 

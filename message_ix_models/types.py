@@ -1,11 +1,12 @@
 """Types for hinting."""
 
 from collections.abc import Mapping, MutableMapping
-from typing import Any, Optional, TypedDict, Union
+from typing import Any, Protocol, TypedDict
 
 import pandas as pd
 import sdmx.model.common
 from genno.core.key import KeyLike  # TODO Import from genno.types, when possible
+from plotnine import ggplot
 
 try:
     from genno.core.quantity import AnyQuantity
@@ -30,6 +31,12 @@ ParameterData = Mapping[str, pd.DataFrame]
 #: Mutable collection of :mod:`message_ix` or :mod:`ixmp` parameter data.
 MutableParameterData = MutableMapping[str, pd.DataFrame]
 
+# For plotnine
+
+
+class PlotAddable(Protocol):
+    def __radd__(self, other: ggplot) -> ggplot: ...
+
 
 # For sdmx1
 
@@ -39,15 +46,15 @@ class AnnotableArtefactArgs(TypedDict, total=False):
 
 
 class NameableArtefactArgs(AnnotableArtefactArgs, total=False):
-    name: Optional[str]
-    description: Optional[str]
+    name: str | None
+    description: str | None
 
 
 class MaintainableArtefactArgs(NameableArtefactArgs, total=False):
     """Some keyword arguments to :class:`sdmx.model.common.MaintainableArtefact`."""
 
-    is_external_reference: Optional[bool]
-    is_final: Optional[bool]
+    is_external_reference: bool | None
+    is_final: bool | None
     maintainer: Any
     # NB Only present from sdmx1 2.16; minimum for message-ix-models is sdmx1 2.13.1
-    version: Optional[Union[str, "sdmx.model.common.Version"]]
+    version: "str | sdmx.model.common.Version | None"

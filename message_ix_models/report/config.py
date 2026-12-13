@@ -1,9 +1,9 @@
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import InitVar, dataclass, field
 from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, TypeVar, Union
+from typing import TYPE_CHECKING, TypeVar
 
 from message_ix_models.util import package_data_path
 from message_ix_models.util.config import ConfigHelper, _local_data_factory
@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from genno.core.key import KeyLike
 
     from message_ix_models.util.context import Context
+
 
 log = logging.getLogger(__name__)
 
@@ -25,9 +26,10 @@ Callback = Callable[[ComputerT, "Context"], None]
 def _default_callbacks() -> list[Callback]:
     from message_ix_models.report import plot
 
-    from . import defaults
+    from . import defaults, extraction
 
-    return [defaults, plot.callback]
+    # NB When updating this list, also update the docstring of Config.callback
+    return [defaults, extraction.callback, plot.callback]
 
 
 @dataclass
@@ -39,21 +41,22 @@ class Config(ConfigHelper):
     """
 
     #: Shorthand to call :func:`use_file` on a new instance.
-    from_file: InitVar[Optional[Path]] = package_data_path("report", "global.yaml")
+    from_file: InitVar[Path | str | None] = package_data_path("report", "global.yaml")
 
     #: Shorthand to set :py:`legacy["use"]` on a new instance.
-    _legacy: InitVar[Optional[bool]] = False
+    _legacy: InitVar[bool | None] = False
 
-    # NB InitVars should appear first so they can be used positionally, followed by
-    #    all others in alpha order. With Python ≥ 3.10, can use field(…, kw_only=True).
-
-    #: List of callbacks for preparing the :class:`.Reporter`.
+    #: List of callback functions for preparing the :class:`.Reporter`.
     #:
-    #: Each registered function is called by :meth:`prepare_reporter`, in order to add
-    #: or modify reporting keys. Specific model variants and projects can register a
-    #: callback to extend the reporting graph.
+    #: Each registered function is called by :func:`~.report.prepare_reporter` in order
+    #: to add or modify the task graph. Specific model variants and projects can
+    #: register a callback to extend the reporting graph. The default list is:
     #:
-    #: Callback functions must take two arguments: the Computer/Reporter, and a
+    #: 1. :func:`.report.defaults`
+    #: 2. :func:`.report.extraction.callback`
+    #: 3. :func:`.report.plot.callback`
+    #:
+    #: A callback function **must** take two arguments: the Computer/Reporter, and a
     #: :class:`.Context`:
     #:
     #: .. code-block:: python
@@ -65,22 +68,28 @@ class Config(ConfigHelper):
     #:         # Modify `rep` by calling its methods ...
     #:         pass
     #:
-    #:     # Register this callback on an existing Context instance
+    #:     # Register this callback on an existing Context/report.Config instance
     #:     context.report.register(cb)
-    callback: list[Callback] = field(default_factory=_default_callbacks)
+    #:
+    #: See also :attr:`modules`.
+    callback: list[Callback] = field(default_factory=_default_callbacks, kw_only=True)
 
     #: Path to write reporting outputs when invoked from the command line.
-    cli_output: Optional[Path] = None
+    cli_output: Path | None = None
 
     #: Configuration to be handled by :mod:`genno.config`.
-    genno_config: dict = field(default_factory=dict)
+    genno_config: dict = field(default_factory=dict, kw_only=True)
 
     #: Key for the Quantity or computation to report.
-    key: Optional["KeyLike"] = None
+    key: "KeyLike | None" = None
+
+    #: Names of modules with reporting callbacks. See also :attr:`callback` and
+    #: :meth:`iter_callbacks`.
+    modules: list[str] = field(default_factory=list)
 
     #: Directory for output.
     output_dir: Path = field(
-        default_factory=lambda: _local_data_factory().joinpath("report")
+        default_factory=lambda: _local_data_factory().joinpath("report"), kw_only=True
     )
 
     #: :data:`True` to use an output directory based on the scenario's model name and
@@ -89,15 +98,28 @@ class Config(ConfigHelper):
 
     #: Keyword arguments for :func:`.report.legacy.iamc_report_hackathon.report`, plus
     #: the key "use", which should be :any:`True` if legacy reporting is to be used.
-    legacy: dict = field(default_factory=lambda: dict(use=False, merge_hist=True))
+    legacy: dict = field(
+        default_factory=lambda: dict(use=False, merge_hist=True), kw_only=True
+    )
 
     def __post_init__(self, from_file, _legacy) -> None:
         # Handle InitVars
         self.use_file(from_file)
         self.legacy.update(use=_legacy)
 
-    def register(self, name_or_callback: Union[Callback, str]) -> Optional[str]:
-        """Register a :attr:`callback` function for :func:`prepare_reporter`.
+    def iter_callbacks(self) -> Generator[Callback, None, None]:
+        """Iterate over callback functions.
+
+        1. All module names in :attr:`modules` are passed to :meth:`register`, such that
+           their callback functions are appended to :attr:`callback`.
+        2. The :attr:`callback` are yielded iteratively.
+        """
+        for name in self.modules:
+            self.register(name)
+        yield from self.callback
+
+    def register(self, name_or_callback: Callback | str) -> str | None:
+        """Register a :attr:`callback` function for :func:`.report.prepare_reporter`.
 
         Parameters
         ----------
@@ -130,6 +152,7 @@ class Config(ConfigHelper):
                 raise ModuleNotFoundError(" or ".join(candidates))
             callback = mod.callback
         else:
+            # Callable
             callback = name_or_callback
             name = callback.__name__
 
@@ -140,7 +163,7 @@ class Config(ConfigHelper):
         self.callback.append(callback)
         return name
 
-    def set_output_dir(self, arg: Optional[Path]) -> None:
+    def set_output_dir(self, arg: Path | None) -> None:
         """Set :attr:`output_dir`, the output directory.
 
         The value is also stored to be passed to :mod:`genno` as the "output_dir"
@@ -151,7 +174,7 @@ class Config(ConfigHelper):
 
         self.genno_config["output_dir"] = self.output_dir
 
-    def use_file(self, file_path: Union[str, Path, None]) -> None:
+    def use_file(self, file_path: Path | str | None) -> None:
         """Use genno configuration from a (YAML) file at `file_path`.
 
         See :mod:`genno.config` for the format of these files. The path is stored at

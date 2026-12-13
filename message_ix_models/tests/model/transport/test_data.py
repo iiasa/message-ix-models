@@ -1,12 +1,33 @@
 import numpy as np
 import pytest
 
-from message_ix_models.model.transport import build, testing
+from message_ix_models.model.transport import CL_SCENARIO, Config, build, testing
 from message_ix_models.model.transport.CHN_IND import get_chn_ind_data, get_chn_ind_pop
-from message_ix_models.model.transport.data import collect_structures, read_structures
+from message_ix_models.model.transport.data import (
+    LoadFactorLDV,
+    MultiFile,
+    collect_structures,
+    read_structures,
+)
 from message_ix_models.model.transport.roadmap import get_roadmap_data
 from message_ix_models.model.transport.testing import MARK, make_mark
 from message_ix_models.project.navigate import T35_POLICY
+
+
+class TestMultiFile:
+    def test_filename(self) -> None:
+        with pytest.raises(NotImplementedError):
+            MultiFile().filename
+
+
+class TestLoadFactorLDV:
+    @pytest.mark.parametrize("code", CL_SCENARIO.get())
+    def test_filename(self, code) -> None:
+        """:attr:`LoadFactorLDV.filename` works for all defined scenario codes."""
+        obj = LoadFactorLDV(config=Config(_code=code), nodes="R12")
+        result = obj.filename
+
+        assert result.endswith(".csv")
 
 
 @MARK["sdmx#230"]

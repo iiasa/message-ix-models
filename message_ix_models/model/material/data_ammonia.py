@@ -6,13 +6,14 @@ This module provides functions to read, process, and generate parameter data
 for ammonia fertilizer technologies, demand, trade, and related constraints.
 """
 
-from typing import TYPE_CHECKING, Any, Union, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
 from message_ix import make_df
 
 from message_ix_models import ScenarioInfo
+from message_ix_models.model.material.data_util import drop_redundant_rows
 from message_ix_models.model.material.demand import gen_demand_petro
 from message_ix_models.model.material.util import (
     get_ssp_from_context,
@@ -163,26 +164,8 @@ def gen_data(
     if lower_costs:
         par_dict = experiment_lower_CPA_SAS_costs(par_dict)
 
-    df_lifetime = par_dict["technical_lifetime"]
-    dict_lifetime = (
-        df_lifetime.loc[:, ["technology", "value"]]
-        .set_index("technology")
-        .to_dict()["value"]
-    )
+    drop_redundant_rows(scenario, par_dict)
 
-    class missingdict(dict):
-        def __missing__(self, key):
-            return 1
-
-    dict_lifetime = missingdict(dict_lifetime)
-    for i in par_dict.keys():
-        if ("year_vtg" in par_dict[i].columns) & ("year_act" in par_dict[i].columns):
-            df_temp = par_dict[i]
-            df_temp["lifetime"] = df_temp["technology"].map(dict_lifetime)
-            df_temp = df_temp[
-                (df_temp["year_act"] - df_temp["year_vtg"]) <= df_temp["lifetime"]
-            ]
-            par_dict[i] = df_temp.drop("lifetime", axis="columns")
     pars = ["inv_cost", "fix_cost"]
     tec_list = [
         "biomass_NH3",
@@ -386,7 +369,7 @@ def set_exp_imp_nodes(df: pd.DataFrame) -> None:
         df.loc[df["technology"].str.contains("import"), "node_origin"] = "R12_GLB"
 
 
-def read_demand() -> dict[str, Union[pd.DataFrame, pd.Series]]:
+def read_demand() -> dict[str, pd.DataFrame | pd.Series]:
     """Read and clean demand and trade data for ammonia fertilizer."""
 
     N_demand_GLO = pd.read_csv(

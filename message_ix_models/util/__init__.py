@@ -5,7 +5,7 @@ from datetime import datetime
 from functools import partial, singledispatch
 from itertools import count
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Optional, Protocol, Union
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import message_ix
 import pandas as pd
@@ -33,6 +33,8 @@ from .scenarioinfo import ScenarioInfo, Spec
 from .sdmx import CodeLike, as_codes, eval_anno
 
 if TYPE_CHECKING:
+    from typing import IO
+
     import genno
 
     from message_ix_models.types import MutableParameterData, ParameterData
@@ -75,6 +77,7 @@ __all__ = [
     "path_fallback",
     "preserve_log_level",
     "private_data_path",
+    "random_sample_from_file",
     "replace_par_data",
     "same_node",
     "same_time",
@@ -145,7 +148,7 @@ def aggregate_codes(df: pd.DataFrame, dim: str, codes):  # pragma: no cover
 
 
 def broadcast(
-    df: pd.DataFrame, labels: Optional[pd.DataFrame] = None, **kwargs
+    df: pd.DataFrame, labels: pd.DataFrame | None = None, **kwargs
 ) -> pd.DataFrame:
     """Fill missing data in `df` by broadcasting.
 
@@ -289,7 +292,7 @@ def datetime_now_with_tz() -> datetime:
     return datetime.now(tz)
 
 
-def either_dict_or_kwargs(name: str, dict_arg: Optional[dict], kwargs: dict) -> dict:
+def either_dict_or_kwargs(name: str, dict_arg: dict | None, kwargs: dict) -> dict:
     """Return either `dict_arg` or `kwargs`; raise :class:`ValueError` if both."""
     if dict_arg is None:
         return kwargs
@@ -300,7 +303,7 @@ def either_dict_or_kwargs(name: str, dict_arg: Optional[dict], kwargs: dict) -> 
 
 
 def ffill(
-    df: pd.DataFrame, dim: str, values: Sequence[CodeLike], expr: Optional[str] = None
+    df: pd.DataFrame, dim: str, values: Sequence[CodeLike], expr: str | None = None
 ) -> pd.DataFrame:
     """Forward-fill `df` on `dim` to cover `values`.
 
@@ -414,8 +417,8 @@ def make_io(
 
 
 def make_matched_dfs(
-    base: Union[MutableMapping, pd.DataFrame],
-    **par_value: Union[float, pint.Quantity, dict],
+    base: MutableMapping | pd.DataFrame,
+    **par_value: float | pint.Quantity | dict,
 ) -> "MutableParameterData":
     """Return data frames derived from `base` for multiple parameters.
 
@@ -470,7 +473,7 @@ def make_matched_dfs(
 
 
 def make_source_tech(
-    info: Union[message_ix.Scenario, ScenarioInfo], common, **values
+    info: message_ix.Scenario | ScenarioInfo, common, **values
 ) -> "MutableParameterData":
     """Return parameter data for a ‘source’ technology.
 
@@ -522,7 +525,7 @@ def make_source_tech(
     return result
 
 
-def maybe_query(series: pd.Series, query: Optional[str]) -> pd.Series:
+def maybe_query(series: pd.Series, query: str | None) -> pd.Series:
     """Apply :meth:`pandas.DataFrame.query` if the `query` arg is not :obj:`None`.
 
     :meth:`~pandas.DataFrame.query` is not chainable (`pandas-dev/pandas#37941
@@ -546,9 +549,9 @@ def merge_data(base: "MutableParameterData", *others: "ParameterData") -> None:
 
 
 def path_fallback(
-    *parts: Union[str, Path],
-    where: Union[str, list[Union[str, Path]]] = "",
-    context: Optional["Context"] = None,
+    *parts: str | Path,
+    where: str | list[str | Path] = "",
+    context: "Context | None" = None,
 ) -> Path:
     """Locate a path constructed from `parts` found in the first of several directories.
 
@@ -625,11 +628,66 @@ def path_fallback(
     )
 
 
+def random_sample_from_file(
+    target: "str | Path | IO",
+    frac: float,
+    *,
+    cols: list[str] = [],
+    comment: str | None = None,
+    engine: str = "pyarrow",
+    na_values: list[str] = [],
+    sep: str = ",",
+) -> "pd.DataFrame":
+    """Read from `target` and return a `frac` of the data with random values."""
+    import dask.dataframe as dd
+    import pandas as pd
+    from numpy import char, random
+
+    # - Read the data
+    #   - Use dask & pyarrow.
+    #   - Prevent values like "NA" being auto-transformed to np.nan.
+    # - Subset the data if `frac` < 1.0.
+    # - Compute the resulting pandas.DataFrame.
+    with silence_log("fsspec.local"):
+        df = (
+            dd.read_csv(
+                target,
+                keep_default_na=False,
+                comment=comment,
+                engine=engine,
+                na_values=na_values,
+                sep=sep,
+            )
+            .sample(frac=frac)
+            .compute()
+        )
+
+    # Determine columns in which to replace numerical data
+    if not cols:
+        # All columns with numeric names, for instance 2000, 2001, etc.
+        cols = list(filter(lambda c: char.isnumeric(c) or c.lower() == c, df.columns))
+
+    # Shape of random data
+    size = (df.shape[0], len(cols))
+
+    # - Generate random data of this shape, with columns `cols` and same index as `df`.
+    # - Keep only the elements corresponding to non-NA elements of `df`.
+    # - Update `df` with these values.*
+    generator = random.default_rng()
+    df.update(
+        df.where(
+            df.isna(),
+            pd.DataFrame(generator.random(size), columns=cols, index=df.index),
+        )
+    )
+    return df
+
+
 def replace_par_data(
     scenario: message_ix.Scenario,
-    parameters: Union[str, Sequence[str]],
-    filters: Mapping[str, Union[str, int, Collection[str], Collection[int]]],
-    to_replace: Mapping[str, Union[Mapping[str, str], Mapping[int, int]]],
+    parameters: str | Sequence[str],
+    filters: Mapping[str, str | int | Collection[str] | Collection[int]],
+    to_replace: Mapping[str, Mapping[str, str] | Mapping[int, int]],
 ) -> None:
     """Replace data in `parameters` of `scenario`.
 
@@ -748,7 +806,7 @@ def strip_par_data(  # noqa: C901
     set_name: str,
     element: str,
     dry_run: bool = False,
-    dump: Optional["MutableParameterData"] = None,
+    dump: "MutableParameterData | None" = None,
 ) -> int:
     """Remove `element` from `set_name` in scenario, optionally dumping to `dump`.
 

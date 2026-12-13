@@ -6,7 +6,6 @@ try:
     from base64 import b32hexencode as b32encode
 except ImportError:
     from base64 import b32encode
-import platform
 from collections.abc import Generator, Hashable
 from copy import deepcopy
 from importlib.metadata import version
@@ -14,6 +13,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from random import randbytes
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
 import message_ix
 import pandas as pd
@@ -25,6 +25,9 @@ from message_ix_models import util
 from message_ix_models.model import snapshot
 from message_ix_models.util._logging import mark_time
 from message_ix_models.util.context import Context
+
+if TYPE_CHECKING:
+    from importlib.resources.abc import Traversable
 
 log = logging.getLogger(__name__)
 
@@ -64,16 +67,17 @@ MARK: dict[Hashable, pytest.MarkDecorator] = {
         condition=GHA,
         reason="GitHub-hosted runner has no access to IIASA-internal databases",
     ),
-    1: pytest.mark.xfail(
-        condition=GHA
-        and platform.system() == "Darwin"
-        and not bool(shutil.which("dot")),
-        reason="Graphviz not available for GitHub Actions jobs on some macOS runners",
-    ),
     2: pytest.mark.xfail(
         condition=not util.HAS_MESSAGE_DATA,
         reason="Not yet migrated from message_data",
     ),
+    # Used in .material.test_{build,data_steel}; .transport.test_report
+    11: pytest.mark.skipif(GHA, reason="Stalls or times out on GitHub Actions"),
+    # Alternate version: don't allow tests to run more than 5 minutes. This appears to
+    # interact badly with pytest-xdist, so skip is used instead.
+    # 11: pytest.mark.timeout(
+    #     600, method="thread" if platform.system() == "Windows" else "thread"
+    # ),
     "#375": pytest.mark.flaky(
         reruns=3,
         rerun_delay=2,
@@ -91,6 +95,10 @@ MARK: dict[Hashable, pytest.MarkDecorator] = {
         condition=GHA,
         reason="https://github.com/khaeru/sdmx/issues/230",
         raises=sdmx.exceptions.XMLParseError,
+    ),
+    "ixmp#600": pytest.mark.xfail(
+        condition=version("ixmp") == "3.11.0" and find_spec("ixmp4") is not None,
+        reason="https://github.com/iiasa/ixmp/issues/600",
     ),
 }
 
@@ -326,6 +334,14 @@ def ssp_user_data(pytestconfig, monkeypatch) -> None:
         monkeypatch.setattr(
             cls, "where", cls.where + [pytestconfig.stash[KEY["user-local-data"]]]
         )
+
+
+@pytest.fixture(scope="session")
+def test_data_path() -> "Traversable":
+    """Path to the test data directory, :file:`message_ix_models/data/tests/`."""
+    from importlib.resources import files
+
+    return files(__name__.partition(".")[0]).joinpath("data/test")
 
 
 # Testing utility functions

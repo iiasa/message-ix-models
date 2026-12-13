@@ -4,10 +4,135 @@ What's new
 Next release
 ============
 
+- :mod:`message_ix_models` supports and is tested against `Pandas 3.0.0 <https://pandas.pydata.org/pandas-docs/stable/whatsnew/v3.0.0.html>`_,
+  released 2026-01-21 (:pull:`470`).
+- New module :mod:`tools.bilateralize <message_ix_models.tools.bilateralize>`
+  to change scenarios to a bilateral representation of trade (:pull:`438`).
+
+- Add reduced basin filtering for water module with ``--reduced-basin`` and
+  demand/supply stress-based selection via ``--basin-selection stress``
+  (:pull:`432`, :issue:`414`).
+
+- Fix water module parameter bugs and refactor cooling (:pull:`405`):
+  infrastructure M1/Mf mode fixes, regional average shares for cooling allocation,
+  water supply level hierarchy corrections, and test suite improvements.
+
+v2026.1.15
+==========
+
+- New provider for exogenous data from the :ref:`tools-cepii` :class:`.BACI` data source (:pull:`450`).
+- New tools and utilities:
+
+  - Enumeration :class:`.workflow.STAGE` (:pull:`447`).
+  - Classes
+    :class:`.sdmx.StructureFactory` and
+    :class:`.testing.check.NoDuplicates` (:pull:`447`).
+  - Method :meth:`.ScenarioInfo.from_path` (:pull:`447`).
+  - Functions :func:`.zipfile.extract_if_newer` (:pull:`450`),
+    :func:`.random_sample_from_file` (:pull:`450`),
+    :func:`~message_ix_models.util.genno.append` (:pull:`447`), and
+    :func:`.iamc.compare` (:pull:`178`).
+
+- Add :py:`parameters` argument  to :func:`.remove_emission_bounds.main` (:pull:`447`),
+  to control which parameter(s) are cleared.
+- Change :py:`query=...` argument to :func:`.iamc.to_quantity`, :func:`.iamc_like_data_for_query` to be optional (:pull:`447`).
+- Improve and extend :mod:`.util.slurm` and :program:`mix-models sbatch` CLI command (:pull:`447`);
+  new class :class:`.slurm.Template`;
+  new configuration setting "slurm remote args".
+
+Reporting
+---------
+
+- Expand :doc:`reporting documentation <api/report/index>` (:pull:`178`)
+  to cover features implemented/not implemented by :mod:`genno`-based reporting.
+  Module globals :data:`.NOT_IMPLEMENTED_MEASURE` and :data:`.NOT_IMPLEMENTED_IAMC`
+  record not-yet-implemented measures and IAMC ‘variables’.
+- Improve :class:`.report.Config` (:pull:`178`):
+
+  - New attribute :attr:`~.report.Config.modules`.
+  - New method :meth:`~.report.Config.iter_callbacks`.
+
+- New module :mod:`.report.extraction` for reporting of resource extraction (:pull:`451`).
+- New operators:
+
+  - :func:`.get_commodity_groups` (:pull:`451`),
+  - :func:`.latest_reporting` (:pull:`447`),
+  - :func:`.latest_reporting_from_platform` (:pull:`447`),
+  - :func:`.latest_reporting_from_file` (:pull:`447`),
+  - :func:`.node_glb` (:pull:`451`),
+  - :func:`.summarize` (:pull:`447`), and
+  - :func:`.zeros_like` (:pull:`451`).
+
+- Relocate from :mod:`.transport.report.plot` to :mod:`.report.plot` (:pull:`447`)
+  and generalize:
+
+  - Classes :class:`.LabelFirst`, :class:`.PlotTimeSeries`, :class:`.PlotFromIAMC`.
+  - Extensions to the behaviour of :class:`.Plot`.
+- New helper functions :func:`.report.plot.collect`,
+  :func:`.report.plot.prepare_computer` (:pull:`447`).
+
+Projects and model variants
+---------------------------
+
+- Add :doc:`/project/circeular` code list :class:`~.circeular.structure.CL_TRANSPORT_SCENARIO` (:pull:`447`).
+- Improve :mod:`.model.transport` (:pull:`447`).
+
+  - Add :meth:`Config.use_modules <.transport.config.Config.use_modules>`.
+  - Bump Codelist=IIASA_ECE:CL_TRANSPORT_SCENARIO to version 1.3.0.
+
+    - Include model variants with MESSAGEix-Materials
+      by adding and using :attr:`.ScenarioCodeAnnotations.extra_modules`.
+    - Include all available emission price trajectories.
+
+  - New modules:
+
+    - :mod:`.transport.check`
+      with checks and assertions for the build process.
+      These were previously embedded in the test suite.
+    - :mod:`.transport.material`
+      and data flow :data:`.input_cap_new`
+      for integration of MESSAGEix-Transport and -Materials.
+    - :mod:`.transport.slurm` including a :data:`~.transport.slurm.TEMPLATE`.
+
+  - New plots :class:`~.transport.plot.MultiFE`,
+    :class:`~.transport.plot.MultiStock`.
+  - Implement :meth:`.transport.policy.ExogenousEmissionPrice.add_tasks`,
+    :meth:`.TaxEmission.add_tasks`;
+    add :func:`~.transport.policy.prepare_computer`;
+    remove custom code from :func:`.transport.workflow.generate`.
+  - Expand tests.
+
+v2025.10.31
+===========
+
+- :mod:`message_ix_models` is tested and compatible with `Python 3.14 <https://www.python.org/downloads/release/python-3140/>`__ (:pull:`443`).
+- Support for Python 3.9 is dropped (:pull:`443`), as it has reached end-of-life.
+- Fix water module reporting failures and improve calculations (:issue:`407`, :pull:`396`).
+- Add :py:`clone`, :py:`solve`, and :py:`scen` parameters to :func:`.water.cli.cooling` (:pull:`446`).
 - Improve and extend :doc:`/material/index` (:pull:`418`).
   See :doc:`version 1.2.0 </material/v1.2.0>` for details.
+- Improve :mod:`.model.transport` (:pull:`392`, :pull:`430`).
+
+  - New properties :attr:`.transport.Config.code` and
+    :attr:`.transport.Config.label`.
+  - New base class :class:`.MultiFile`
+    to read input data from distinct files according to scenario label.
+  - New :class:`LoadFactorLDV`, replacing :py:`load_factor_ldv`
+    and allowing a distinct file according to scenario label.
+  - New submodule :mod:`~.transport.stock` and input data flow :data:`.stock_cap`.
+  - Add technology dimension to :data:`.elasticity_f`.
+  - Document :class:`.ScenarioCodeAnnotations`.
+
+- New module :mod:`.tools.add_dac` and usage :func:`.add_ccs_setup` (:pull:`419`).
+- Extend :mod:`.digsy.structure.SCENARIO` (:pull:`392`).
+- :class:`.ItemSchemeEnumType` automatically creates aliases
+  for SDMX item scheme members with "-" in their IDs (:pull:`392`).
+- Adjust cost assumptions for coal technologies in SSP3 (:pull:`446`).
 - Expand :doc:`develop` documentation (:pull:`423`)
   with material previously in :mod:`message_data` docs.
+- Update documentation for
+  :doc:`project/efc` (:pull:`426`) and
+  :doc:`project/elevate` (:pull:`427`).
 
 v2025.9.9
 =========
@@ -121,7 +246,7 @@ Base model and variants
   - Update input data for :data:`.act_non_ldv`,
     :data:`.activity_freight`,
     :data:`.elasticity_f`,
-    :data:`.load_factor_ldv`,
+    :py:`load_factor_ldv`,
     passenger mode share,
     :data:`.pdt_cap`,
     :data:`.pdt_cap_ref`, and
@@ -285,7 +410,7 @@ Update :doc:`/transport/index` (:pull:`259`, :pull:`289`, :pull:`300`, :pull:`32
   :data:`.speed`.
 - Add LED-specific parametrization for :data:`.activity_ldv`,
   :data:`.lifetime_ldv`,
-  :data:`.load_factor_ldv`, and
+  :py:`load_factor_ldv`, and
   :data:`.pdt_cap_proj`.
 - Drop :file:`base-scenario-url.json`; store base scenario URLs in :ref:`CL_TRANSPORT_SCENARIO`.
 - Generate SDMX-ML structural metadata, including data flow definitions, and SDMX-{CSV,ML} data outputs for certain reported quantities.

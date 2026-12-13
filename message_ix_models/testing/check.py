@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import partial
 from itertools import count
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Optional, TypeVar, Union
+from typing import TYPE_CHECKING, ClassVar, TypeVar
 
 import genno
 import pandas as pd
@@ -69,7 +69,7 @@ class Check(ABC):
         return not bool(fail), "\n".join(lines)
 
     @abstractmethod
-    def run(self, obj) -> Union[bool, tuple[bool, str]]:
+    def run(self, obj) -> bool | tuple[bool, str]:
         """Run the check on `obj` and return either :any:`True` or :any:`False`."""
 
 
@@ -81,16 +81,25 @@ class CheckResult:
     overall passage or failure of the check suite.
     """
 
+    _passed: int
+    _total: int
+
     def __init__(self):
-        self._pass = True
+        self._passed = self._total = 0
 
     def __bool__(self) -> bool:
-        return self._pass
+        return self._passed == self._total
 
     def __call__(self, value: bool, message: str) -> None:
-        self._pass &= value
+        self._passed += 1 if value else 0
+        self._total += 1
         if message:
             log.log(logging.INFO if value else logging.ERROR, message)
+
+    def assert_all_passed(self) -> None:
+        """Raise :class:`AssertionError` if not all checks passed."""
+        log.info(f"{self._passed}/{self._total} checks passed")
+        assert bool(self)
 
 
 @dataclass
@@ -137,7 +146,7 @@ class Dump(Check):
 
         return True, ""
 
-    def run(self, obj, *, name: Optional[str] = None):
+    def run(self, obj, *, name: str | None = None):
         if isinstance(obj, dict):
             return self.recurse_parameter_data(obj)
 
@@ -202,7 +211,7 @@ class HasCoords(Check):
 class HasUnits(Check):
     """Quantity has the expected units."""
 
-    units: Optional[Union[str, dict, "pint.registry.Quantity", "pint.registry.Unit"]]
+    units: "str | dict | pint.registry.Quantity | pint.registry.Unit | None"
     types = (genno.Quantity, pd.DataFrame, dict)
 
     def run(self, obj):
@@ -229,6 +238,31 @@ class HasUnits(Check):
             return False, f"Expected {e!s}"
         else:
             return True, f"Units are {self.units!r}"
+
+
+@dataclass
+class NoDuplicates(Check):
+    """No duplicate indices in parameter data."""
+
+    setting: None = None
+    types = (pd.DataFrame, dict)
+
+    rows: int = 7
+
+    def run(self, obj):
+        if isinstance(obj, dict):
+            return self.recurse_parameter_data(obj)
+
+        columns = list(filter(lambda c: c not in {"value", "unit"}, obj.columns))
+        duplicated = obj.duplicated(subset=columns)
+
+        if duplicated.any():
+            log.debug(obj[duplicated].to_string(max_rows=self.rows, min_rows=self.rows))
+            return (
+                False,
+                f"{duplicated.sum()} duplicated keys:",
+            )
+        return True, self._description
 
 
 @dataclass
@@ -275,7 +309,7 @@ class Log(Check):
     """
 
     #: Number of rows to log.
-    rows: Optional[int] = 7
+    rows: int | None = 7
 
     types = (dict, pd.DataFrame, genno.Quantity)
 
@@ -411,7 +445,7 @@ def insert_checks(
     return result
 
 
-def verbose_check(verbosity: int, tmp_path: Optional[Path] = None) -> list[Check]:
+def verbose_check(verbosity: int, tmp_path: Path | None = None) -> list[Check]:
     """Return 0 or more checks that display the data to which they are applied.
 
     These may be appended to collections passed as inputs to :func:`.insert_checks`.

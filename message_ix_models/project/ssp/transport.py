@@ -6,7 +6,7 @@ from collections.abc import Hashable
 from enum import Enum, auto
 from functools import cache
 from itertools import product
-from typing import TYPE_CHECKING, Literal, Optional
+from typing import TYPE_CHECKING, Literal
 
 import genno
 import pandas as pd
@@ -14,6 +14,7 @@ from genno import Key, quote
 
 from message_ix_models import Context
 from message_ix_models.model.structure import get_codelist
+from message_ix_models.model.transport import CL_SCENARIO
 from message_ix_models.tools.iamc import iamc_like_data_for_query, to_quantity
 from message_ix_models.util import minimum_version
 from message_ix_models.util.genno import Keys
@@ -340,7 +341,7 @@ def finalize(
 
 @minimum_version("message_ix_models.model.transport.build.get_computer")
 def get_computer(
-    row0: "pd.Series", method: METHOD, *, platform_name: Optional[str] = None
+    row0: "pd.Series", method: METHOD, *, platform_name: str | None = None
 ) -> "Computer":
     """Prepare `c` to process aviation emissions data.
 
@@ -391,7 +392,9 @@ def get_computer(
     # - Create and store a .transport.Config instance.
     # - Update it using the `sc`.
     # - Retrieve a 'label' used to construct a target scenario URL.
-    label_full = TransportConfig.from_context(context).use_scenario_code(sc)[1]
+    cfg = TransportConfig.from_context(context)
+    cfg.code = sc
+    label_full = cfg.label
     # Construct the target scenario URL
     url = workflow.scenario_url(context, label_full)
     # Optionally apply a regex substitution
@@ -482,7 +485,6 @@ def get_scenario_code(model_name: str, scenario_name: str) -> "sdmx.model.common
     See :func:`.get_cl_scenario`. This function handles (`model_name`, `scenario_name`)
     combinations seen in base model outputs as of 2025-04-02.
     """
-    from message_ix_models.model.transport.config import get_cl_scenario
 
     model_parts = model_name.split("_")
 
@@ -491,7 +493,7 @@ def get_scenario_code(model_name: str, scenario_name: str) -> "sdmx.model.common
     else:
         code_id = model_parts[1]
 
-    return get_cl_scenario()[code_id]
+    return CL_SCENARIO.get()[code_id]
 
 
 def method_A(c: "Computer") -> None:
@@ -590,7 +592,7 @@ def method_B(c: "Computer") -> None:
 
 
 def method_BC_common(
-    c: "Computer", k_fe_share: "Key", k_emi_share: Optional["Key"] = None
+    c: "Computer", k_fe_share: "Key", k_emi_share: "Key | None" = None
 ) -> None:
     """Common steps for :func:`.method_B` and :func:`.method_C`.
 
@@ -768,7 +770,7 @@ def process_df(
     data: pd.DataFrame,
     *,
     method: METHOD = METHOD.B,
-    platform_name: Optional[str] = None,
+    platform_name: str | None = None,
 ) -> pd.DataFrame:
     """Process `data`.
 
@@ -803,7 +805,7 @@ def process_file(
     path_out: "pathlib.Path",
     *,
     method: METHOD,
-    platform_name: Optional[str] = None,
+    platform_name: str | None = None,
 ) -> None:
     """Process data from file.
 
@@ -863,7 +865,7 @@ def track_GAINS(c: "Computer") -> "Key":
 
 
 @cache
-def v_to_fe_coords(value: Hashable) -> Optional[dict[str, str]]:
+def v_to_fe_coords(value: Hashable) -> dict[str, str] | None:
     """Match ‘variable’ names codes using :data:`EXPR_FE`.
 
     For use with :func:`.select_expand`.
@@ -875,7 +877,7 @@ def v_to_fe_coords(value: Hashable) -> Optional[dict[str, str]]:
 
 
 @cache
-def v_to_emi_coords(value: Hashable) -> Optional[dict[str, str]]:
+def v_to_emi_coords(value: Hashable) -> dict[str, str] | None:
     """Match ‘variable’ names codes using :data:`EXPR_EMI`.
 
     For use with :func:`.select_expand`.

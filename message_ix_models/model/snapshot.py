@@ -2,14 +2,13 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 import pandas as pd
 from message_ix import Scenario
-from message_ix.models import MACRO
 from tqdm import tqdm
 
 from message_ix_models import Spec
+from message_ix_models.util._message_ix import MACRO
 from message_ix_models.util.pooch import SOURCE, fetch
 
 from .build import apply_spec
@@ -101,7 +100,7 @@ def read_excel(scenario: Scenario, path: Path) -> None:
 
 
 def load(
-    scenario: Scenario, snapshot_id: int, extra_cache_path: Optional[str] = None
+    scenario: Scenario, snapshot_id: int, extra_cache_path: str | None = None
 ) -> None:
     """Fetch and load snapshot with ID `snapshot_id` into `scenario`.
 

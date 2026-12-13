@@ -5,6 +5,7 @@ Created on Mon Mar 20 15:41:32 2023
 @author: pratama
 """
 
+<<<<<<< HEAD
 import os
 
 import matplotlib.pyplot as plt
@@ -19,6 +20,17 @@ def generate_df(
     scenario,
     tech_data,
 ):
+=======
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from message_ix import make_df
+
+from message_ix_models.util._message_ix import MESSAGE
+
+
+def generate_df(scenario, tech_data):  # noqa: C901
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
     """
     This function generate parameter dataframe, matching the data input
     in yaml file and parameter's dimension
@@ -34,6 +46,11 @@ def generate_df(
     par_idx = {}
     data = {}
 
+<<<<<<< HEAD
+=======
+    message_items = {k: v.to_dict() for k, v in MESSAGE.items.items()}
+
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
     # Create dicitonary of parameter indices and data
     for tech in set(tech_data):
         # add vintage and active years and update tech_data for each tech
@@ -51,7 +68,11 @@ def generate_df(
                     name: {
                         idx: []
                         for idx in list(
+<<<<<<< HEAD
                             MESSAGE_ITEMS[tech_data[tech][name]["par_name"]].get(
+=======
+                            message_items[tech_data[tech][name]["par_name"]].get(
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
                                 "idx_names"
                             )
                         )

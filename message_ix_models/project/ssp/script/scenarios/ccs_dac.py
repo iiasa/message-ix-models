@@ -7,7 +7,11 @@ import pandas as pd
 from message_ix.utils import make_df
 
 from message_ix_models.tools.add_dac import add_tech
+<<<<<<< HEAD
 from message_ix_models.tools.costs.config import Config
+=======
+from message_ix_models.tools.costs.config import MODULE, Config
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 from message_ix_models.tools.costs.projections import create_cost_projections
 
 # %matplotlib inline
@@ -196,7 +200,11 @@ def gen_te_projections(
 
     model_tec_set = dac_techs
     cfg = Config(
+<<<<<<< HEAD
         module="dac",
+=======
+        module=MODULE.dac,
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
         ref_region=ref_reg,
         method=method,
         format="message",

@@ -20,9 +20,9 @@ defaults:
     shell: bash
 
 env:
-  gams-version: 43.4.1
+  gams-version: 48.7.0
   label: "safe to test"
-  python-version: "3.13"
+  python-version: "3.14"
 
 jobs:
   check:
@@ -52,7 +52,7 @@ jobs:
 
     strategy:
       matrix:
-        os: [ macos-13, macos-latest, ubuntu-latest, windows-latest ]
+        os: [ macos-15-intel, macos-latest, ubuntu-latest, windows-latest ]
     runs-on: ${{ matrix.os }}
     steps:
     - uses: francisbilham11/action-cached-lfs-checkout@v3
@@ -60,7 +60,7 @@ jobs:
         ref: ${{ needs.check.outputs.ref }}
 
     - name: Cache static data
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: message-static-data
         key: static-data-${{ matrix.os }}
@@ -71,7 +71,7 @@ jobs:
           ${{ secrets.MESSAGE_STATIC_DATA_PRIVATE_KEY }}
 
     - name: Check out message-static-data
-      uses: actions/checkout@v5
+      uses: actions/checkout@v6
       with:
         repository: iiasa/message-static-data
         path: message-static-data
@@ -88,7 +88,7 @@ jobs:
     strategy:
       matrix:
         os:
-        - macos-13
+        - macos-15-intel
         - macos-latest
         - ubuntu-latest
         - windows-latest
@@ -98,13 +98,13 @@ jobs:
         # - Latest supported Python version for those or other dependencies.
         # Minimum version given in pyproject.toml + earlier version of Python
         # For this job only, the oldest version of Python supported by message-ix-models
-        - { upstream: v3.8.0,  python: "3.9"  }  # Released 2024-01-12
+        - { upstream: v3.8.0,  python: "3.10"  }  # Released 2024-01-12
         - { upstream: v3.9.0,  python: "3.13" }  # 2024-06-04
-        - { upstream: v3.10.0, python: "3.13" }  # 2025-02-21
+        - { upstream: v3.10.0, python: "3.14" }  # 2025-02-21
         # Latest released version + latest released Python
-        - { upstream: v3.11.0, python: "3.13" }  # 2025-05-27
+        - { upstream: v3.11.0, python: "3.14" }  # 2025-05-27
         # Development version + latest released Python
-        - { upstream: main,    python: "3.13" }
+        - { upstream: main,    python: "3.14" }
 
         exclude:
         # Specific version combinations that are invalid / not to be used
@@ -112,9 +112,9 @@ jobs:
         - { os: macos-latest, version: { upstream: v3.8.0 }}
         - { os: macos-latest, version: { upstream: v3.9.0 }}
         # Redundant with macos-latest
-        - { os: macos-13, version: { upstream: v3.10.0 }}
-        - { os: macos-13, version: { upstream: v3.11.0 }}
-        - { os: macos-13, version: { upstream: main }}
+        - { os: macos-15-intel, version: { upstream: v3.10.0 }}
+        - { os: macos-15-intel, version: { upstream: v3.11.0 }}
+        - { os: macos-15-intel, version: { upstream: main }}
 
       fail-fast: false
 
@@ -123,7 +123,7 @@ jobs:
 
     steps:
     - name: Cache test data
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: |
           local-data
@@ -136,13 +136,13 @@ jobs:
         ref: ${{ needs.check.outputs.ref }}
 
     - name: Restore message-static-data from cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v5
       with:
         path: message-static-data
         key: static-data-${{ matrix.os }}
 
     - name: Set up uv, Python
-      uses: astral-sh/setup-uv@v6
+      uses: astral-sh/setup-uv@v7
       with:
         activate-environment: true
         python-version: ${{ matrix.version.python }}
@@ -153,8 +153,6 @@ jobs:
         license: ${{ secrets.GAMS_LICENSE }}
 
     - uses: ts-graphviz/setup-graphviz@v2
-      # Work around ts-graphviz/setup-graphviz#630
-      if: matrix.os != 'macos-13'
 
     - name: Set Java version on Windows
       if: startsWith(matrix.os, 'windows-')
@@ -170,20 +168,29 @@ jobs:
       id: dependencies
       run : |
         from os import environ
-        from packaging.version import Version, parse
+        from packaging.version import InvalidVersion, Version as V
         from pathlib import Path
 
-        version_string = "${{ matrix.version.upstream }}"
-
-        if version_string != "main":
-            v, result = parse(version_string), []
+        try:
+            version, deps = V("${{ matrix.version.upstream }}"), ""
+        except InvalidVersion:
+            # version 'main' → force latest pandas
+            result = 'extra="pandas >= 3"'
+        else:
+            result = "extra=--help\nvalue="
             for condition, dependency in (
-                (v < Version("v3.9"), "pytest == 8.0.0"),  # Upstream versions < 3.9.0 use a hook argument removed in pytest 8.1.0 (#155)
-                (Version("v3.8") < v < Version("v3.11"), "ixmp4 < 0.11"),  # https://github.com/iiasa/message-ix-models/issues/366
+                # Upstream versions < 3.9.0 use hook arguments
+                # removed in pytest 8.1.0 (#155) and 9.0.0
+                (version < V("3.9"), "pytest < 8.1"),
+                # https://github.com/iiasa/message-ix-models/issues/366
+                (V("3.8") < version < V("3.11"), "ixmp4 < 0.11"),
+                # ixmp.util.ixmp4 contains compatibility code that only
+                # works with pandas < 3.
+                (version == V("3.11"), "pandas < 3"),
             ):
-                result.extend([f'"{dependency}"'] if condition else [])
-
-            Path(environ["GITHUB_OUTPUT"]).write_text(f"value={' '.join(result)}\n")
+                result += f' "{dependency}"' if condition else ""
+ 
+        Path(environ["GITHUB_OUTPUT"]).write_text(result + "\n")
       shell: python
 
     - name: Install packages and dependencies
@@ -202,6 +209,7 @@ jobs:
           "message-ix @ git+https://github.com/iiasa/message_ix.git@${{ matrix.version.upstream }}" \
           "message-ix-buildings @ git+https://github.com/iiasa/message-ix-buildings@main" \
           .[docs,tests]
+        uv pip install ${{ steps.dependencies.outputs.extra }}
 
     - name: Configure local data path
       run: |
@@ -231,9 +239,9 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v6
       with: { ref: "${{ needs.check.outputs.ref }}" }
-    - uses: astral-sh/setup-uv@v6
+    - uses: astral-sh/setup-uv@v7
       with: { python-version: "${{ env.python-version }}" }
     - name: Clear and re-create the pre-commit environments
       run: uvx pre-commit clean

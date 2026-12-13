@@ -13,10 +13,17 @@ from typing import Literal
 import message_ix
 import numpy as np
 import pandas as pd
+<<<<<<< HEAD
 from message_ix.utils import make_df
 
 from message_ix_models.tools.add_dac import add_tech
 from message_ix_models.tools.costs.config import Config, MODULE
+=======
+from message_ix import make_df
+
+from message_ix_models.tools.add_dac import add_tech
+from message_ix_models.tools.costs.config import MODULE, Config
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 from message_ix_models.tools.costs.projections import create_cost_projections
 from message_ix_models.util import broadcast, load_package_data
 
@@ -314,18 +321,29 @@ def gen_te_projections(
 
 def _add_new_meth_h2_modes(scenario: message_ix.Scenario):
     """
+<<<<<<< HEAD
     Add new modes for meth_h2 technology parametrization from the scenario.
+=======
+    Add new modes for meth_h2 and h2_elec technology parametrization from the scenario.
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 
     meth_h2 uses CO2 to produce methanol.
     fuel and feedstock mode are split into 3 modes each
     depending on the CO2 source that is used:
     biogenic (=bic), direct air capture (=dac), fossil (=fic).
 
+<<<<<<< HEAD
+=======
+    similar operations are performed to h2_elec, a technology which
+    provide h2 to meth_h2
+
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
     Parameters
     ----------
     scenario: message_ix.Scenario
         scenario, where parameters for new modes should be added
     """
+<<<<<<< HEAD
     par_dict = {}
     for par in [x for x in scenario.par_list() if "mode" in scenario.idx_sets(x)]:
         df = scenario.par(par, filters={"technology": "meth_h2"})
@@ -344,11 +362,37 @@ def _add_new_meth_h2_modes(scenario: message_ix.Scenario):
 
     for par, df in par_dict_new.items():
         scenario.add_par(par, df)
+=======
+    for tech in ["meth_h2", "h2_elec"]:
+        par_dict = {}
+        for par in [x for x in scenario.par_list() if "mode" in scenario.idx_sets(x)]:
+            df = scenario.par(par, filters={"technology": tech})
+            if len(df.index):
+                par_dict[par] = df.copy(deep=True)
+
+        par_dict_new = {k: pd.DataFrame() for k in par_dict.keys()}
+        for par, df in par_dict.items():
+            for mode in ["feedstock", "fuel"]:
+                df_tmp = df[df["mode"].values == mode].copy(deep=True)
+                df_tmp["mode"] = None
+                df_tmp = df_tmp.pipe(
+                    broadcast,
+                    mode=[f"{mode}_{suffix}" for suffix in ["bic", "dac", "fic"]],
+                )
+                par_dict_new[par] = pd.concat([par_dict_new[par], df_tmp])
+
+        for par, df in par_dict_new.items():
+            scenario.add_par(par, df)
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 
 
 def _remove_old_meth_h2_modes(scenario: message_ix.Scenario):
     """
+<<<<<<< HEAD
     Remove old modes for meth_h2 technology from the scenario.
+=======
+    Remove old modes for meth_h2 and h2_elec technologies from the scenario.
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 
     Parameters
     ----------
@@ -358,7 +402,15 @@ def _remove_old_meth_h2_modes(scenario: message_ix.Scenario):
     par_dict = {}
     for par in [x for x in scenario.par_list() if "mode" in scenario.idx_sets(x)]:
         df = scenario.par(
+<<<<<<< HEAD
             par, filters={"technology": "meth_h2", "mode": ["feedstock", "fuel"]}
+=======
+            par,
+            filters={
+                "technology": ["meth_h2", "h2_elec"],
+                "mode": ["feedstock", "fuel"],
+            },
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
         )
         if len(df.index):
             par_dict[par] = df.copy(deep=True)
@@ -369,7 +421,11 @@ def _remove_old_meth_h2_modes(scenario: message_ix.Scenario):
 
 def _register_new_modes(scenario):
     """
+<<<<<<< HEAD
     Register new modes required for meth_h2 technology parametrization
+=======
+    Register new modes required for meth_h2 and h2_elec technologies parametrization
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 
     Parameters
     ----------
@@ -394,7 +450,11 @@ def update_meth_h2_modes(scenario: message_ix.Scenario):
     _remove_old_meth_h2_modes(scenario)
 
 
+<<<<<<< HEAD
 def add_ccs_setup(scen: message_ix.Scenario, ssp="SSP2"):
+=======
+def add_ccs_setup(scen: message_ix.Scenario, ssp="SSP2"):  # noqa: C901
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
     with scen.transact(""):
         # CO2 storage potential from Matt and Sidd
         R12_potential = {
@@ -413,7 +473,11 @@ def add_ccs_setup(scen: message_ix.Scenario, ssp="SSP2"):
         }
 
         # max rate in MtC per year
+<<<<<<< HEAD
         max_rate = np.round(15000 / 3.667, 0)
+=======
+        # max_rate = np.round(15000 / 3.667, 0)
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 
         # technology modes
         modes = ["M1", "M2", "M3"]
@@ -455,10 +519,13 @@ def add_ccs_setup(scen: message_ix.Scenario, ssp="SSP2"):
         # years
         years = [year for year in list(len_periods.keys()) if year > 2025]
 
+<<<<<<< HEAD
         # SSPs to run
         ssps = ["LED", "SSP1", "SSP2", "SSP3", "SSP4", "SSP5"]
         ssps = ["SSP2"]
 
+=======
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
         # SSPs CCS parameters
         ccs_ssp_pars = {
             "LED": {
@@ -598,11 +665,25 @@ def add_ccs_setup(scen: message_ix.Scenario, ssp="SSP2"):
         # Add new setup ================================
         ## setup pipelines, storage, and non-dac ccs technologies
         add_tech(
+<<<<<<< HEAD
             scen, load_package_data("ccs-dac", f"co2infrastructure_data_{ssp}dev.yaml")
         )
 
         ## setup dac technologies
         add_tech(scen, load_package_data("ccs-dac", f"daccs_setup_data_{ssp}dev.yaml"))
+=======
+            scen,
+            load_package_data(
+                "ccs-dac", f"co2infrastructure_data_{ssp.lower()}dev.yaml"
+            ),
+        )
+
+        ## setup dac technologies
+        add_tech(
+            scen,
+            load_package_data("ccs-dac", f"daccs_setup_data_{ssp.lower()}dev.yaml"),
+        )
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778
 
         ## add dac costs using meas's tool
         ##> making the projection

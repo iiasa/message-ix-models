@@ -11,6 +11,7 @@ from message_ix_models.model.water.utils import (
     KM3_TO_MCM,
     USD_KM3_TO_USD_MCM,
     GWa_KM3_TO_GWa_MCM,
+    filter_basins_by_region,
     get_vintage_and_active_years,
 )
 from message_ix_models.util import (
@@ -41,7 +42,13 @@ def map_basin_region_wat(context: "Context") -> pd.DataFrame:
         PATH = package_data_path(
             "water", "delineation", f"basins_by_region_simpl_{context.regions}.csv"
         )
-        df_x = pd.read_csv(PATH)
+        df_x_full = pd.read_csv(PATH)
+
+        # Get positional indices of valid basins from the unfiltered list
+        valid_mask = df_x_full["BCU_name"].isin(context.valid_basins)
+        valid_indices = df_x_full[valid_mask].index
+        df_x = df_x_full[valid_mask].reset_index(drop=True)
+
         # Adding freshwater supply constraints
         # Reading data, the data is spatially and temprally aggregated from GHMs
         path1 = package_data_path(
@@ -53,7 +60,8 @@ def map_basin_region_wat(context: "Context") -> pd.DataFrame:
         df_sw = pd.read_csv(path1)
         df_sw.drop(["Unnamed: 0"], axis=1, inplace=True)
 
-        # Reading data, the data is spatially and temporally aggregated from GHMs
+        # Filter df_sw to matching positional rows, then reset both indices
+        df_sw = df_sw.iloc[valid_indices].reset_index(drop=True)
         df_sw["BCU_name"] = df_x["BCU_name"]
         df_sw["MSGREG"] = (
             context.map_ISO_c[context.regions]
@@ -93,9 +101,15 @@ def map_basin_region_wat(context: "Context") -> pd.DataFrame:
         PATH = package_data_path(
             "water", "delineation", f"basins_by_region_simpl_{context.regions}.csv"
         )
-        df_x = pd.read_csv(PATH)
+        df_x_full = pd.read_csv(PATH)
 
-        # Reading data, the data is spatially and temporally aggregated from GHMs
+        # Get positional indices of valid basins from the unfiltered list
+        valid_mask = df_x_full["BCU_name"].isin(context.valid_basins)
+        valid_indices = df_x_full[valid_mask].index
+        df_x = df_x_full[valid_mask].reset_index(drop=True)
+
+        # Filter df_sw to matching positional rows, then reset both indices
+        df_sw = df_sw.iloc[valid_indices].reset_index(drop=True)
         df_sw["BCU_name"] = df_x["BCU_name"]
 
         df_sw["MSGREG"] = (
@@ -165,6 +179,10 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
     PATH = package_data_path("water", "delineation", FILE)
 
     df_node = pd.read_csv(PATH)
+
+    # Apply basin filter to reduce number of basins per region
+    df_node = filter_basins_by_region(df_node, context)
+
     # Assigning proper nomenclature
     df_node["node"] = "B" + df_node["BCU_name"].astype(str)
     df_node["mode"] = "M" + df_node["BCU_name"].astype(str)
@@ -191,7 +209,11 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
     FILE2 = f"historical_new_cap_gw_sw_km3_year_{context.regions}.csv"
     PATH2 = package_data_path("water", "availability", FILE2)
     df_hist = pd.read_csv(PATH2)
-    df_hist["BCU_name"] = "B" + df_hist["BCU_name"].astype(str)
+
+    # Filter to only include valid basins (nexus mode only)
+    if context.nexus_set == "nexus":
+        df_hist = df_hist[df_hist["BCU_name"].isin(context.valid_basins)]
+        df_hist["BCU_name"] = "B" + df_hist["BCU_name"].astype(str)
 
     if context.nexus_set == "cooling":
         # Add output df  for surfacewater supply for regions
@@ -260,6 +282,48 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
         )
         results["output"] = output_df
 
+        # Electricity input for extract_surfacewater
+        # Value: 0.018835616 GWa/km3 (mid estimate from literature)
+        inp_sw = (
+            make_df(
+                "input",
+                technology="extract_surfacewater",
+                value=0.018835616 * GWa_KM3_TO_GWa_MCM,
+                unit="GWa/MCM",
+                level="final",
+                commodity="electr",
+                mode="M1",
+                time="year",
+                time_origin="year",
+                year_vtg=year_wat,
+                year_act=year_wat,
+            )
+            .pipe(broadcast, node_loc=node_region)
+            .pipe(same_node)
+        )
+
+        # Electricity input for extract_groundwater (depth-dependent + fixed)
+        inp_gw = (
+            make_df(
+                "input",
+                technology="extract_groundwater",
+                value=(df_gwt["GW_per_km3_per_year"].mean() + 0.043464579)
+                * GWa_KM3_TO_GWa_MCM,
+                unit="GWa/MCM",
+                level="final",
+                commodity="electr",
+                mode="M1",
+                time="year",
+                time_origin="year",
+                year_vtg=year_wat,
+                year_act=year_wat,
+            )
+            .pipe(broadcast, node_loc=node_region)
+            .pipe(same_node)
+        )
+
+        results["input"] = pd.concat([inp_sw, inp_gw], ignore_index=True)
+
     elif context.nexus_set == "nexus":
         # input data frame  for slack technology balancing equality with demands
         inp = (
@@ -267,7 +331,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                 "input",
                 technology="return_flow",
                 value=1,
-                unit="-",
+                unit="MCM",
                 level="water_avail_basin",
                 commodity="surfacewater_basin",
                 mode="M1",
@@ -290,7 +354,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                     "input",
                     technology="gw_recharge",
                     value=1,
-                    unit="-",
+                    unit="MCM",
                     level="water_avail_basin",
                     commodity="groundwater_basin",
                     mode="M1",
@@ -313,9 +377,33 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                 inp,
                 make_df(
                     "input",
-                    technology="basin_to_reg",
+                    technology="basin_to_reg_core",
                     value=1,
-                    unit="-",
+                    unit="MCM",
+                    level="water_avail_basin",
+                    commodity="surfacewater_basin",
+                    mode=df_node["mode"],
+                    node_origin=df_node["node"],
+                    node_loc=df_node["region"],
+                )
+                .pipe(
+                    broadcast,
+                    year_vtg=year_wat,
+                    time=pd.Series(sub_time),
+                )
+                .pipe(same_time),
+            ]
+        )
+
+        # input dataframe for basin_to_reg_plus technology (irrigation freshwater)
+        inp = pd.concat(
+            [
+                inp,
+                make_df(
+                    "input",
+                    technology="basin_to_reg_plus",
+                    value=1,
+                    unit="MCM",
                     level="water_supply_basin",
                     commodity="freshwater_basin",
                     mode=df_node["mode"],
@@ -337,7 +425,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
         #         "input",
         #         technology="salinewater_return",
         #         value=1,
-        #         unit="-",
+        #         unit="MCM",
         #         level="water_avail_basin",
         #         commodity="salinewater_basin",
         #         mode="M1",
@@ -359,7 +447,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                     "input",
                     technology="extract_surfacewater",
                     value=1,
-                    unit="-",
+                    unit="MCM",
                     level="water_avail_basin",
                     commodity="surfacewater_basin",
                     mode="M1",
@@ -385,7 +473,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                     "input",
                     technology="extract_groundwater",
                     value=1,
-                    unit="-",
+                    unit="MCM",
                     level="water_avail_basin",
                     commodity="groundwater_basin",
                     mode="M1",
@@ -454,8 +542,8 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                 make_df(
                     "input",
                     technology="extract_gw_fossil",
-                    value=((df_gwt["GW_per_km3_per_year"] + 0.043464579) * 2)
-                    * GWa_KM3_TO_GWa_MCM,  # twice as much normal gw
+                    value=((df_gwt["GW_per_km3_per_year"] + 0.043464579) * 5)
+                    * GWa_KM3_TO_GWa_MCM,  # reduced from 50 to 5
                     unit="GWa/MCM",
                     level="final",
                     commodity="electr",
@@ -487,7 +575,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                 "output",
                 technology="extract_surfacewater",
                 value=1,
-                unit="-",
+                unit="MCM",
                 level="water_supply_basin",
                 commodity="freshwater_basin",
                 mode="M1",
@@ -509,7 +597,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                     "output",
                     technology="extract_groundwater",
                     value=1,
-                    unit="-",
+                    unit="MCM",
                     level="water_supply_basin",
                     commodity="freshwater_basin",
                     mode="M1",
@@ -533,7 +621,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                     "output",
                     technology="extract_gw_fossil",
                     value=1,
-                    unit="-",
+                    unit="MCM",
                     level="water_supply_basin",
                     commodity="freshwater_basin",
                     mode="M1",
@@ -573,6 +661,22 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
             ]
         )
 
+        # Technical lifetime for extract_salinewater_cool
+        saline_water_cool_tl = make_df(
+            "technical_lifetime",
+            technology="extract_salinewater_cool",
+            value=1,
+            unit="y",
+        ).pipe(broadcast, node_loc=node_region, year_vtg=year_wat)
+
+        # Investment cost for extract_salinewater_cool
+        saline_water_cool_inv_cost = make_df(
+            "inv_cost",
+            technology="extract_salinewater_cool",
+            value=1e-2,
+            unit="USD/MCM",
+        ).pipe(broadcast, node_loc=node_region, year_vtg=year_wat)
+
         hist_new_cap = make_df(
             "historical_new_capacity",
             node_loc=df_hist["BCU_name"],
@@ -608,9 +712,29 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                 output_df,
                 make_df(
                     "output",
-                    technology="basin_to_reg",
+                    technology="basin_to_reg_core",
                     value=1,
-                    unit="-",
+                    unit="MCM",
+                    level="water_supply",
+                    commodity="surfacewater",
+                    time_dest="year",
+                    node_loc=df_node["region"],
+                    node_dest=df_node["region"],
+                    mode=df_node["mode"],
+                ).pipe(broadcast, year_vtg=year_wat, time=pd.Series(sub_time)),
+            ]
+        )
+
+        # output data frame for basin_to_reg_plus technology (irrigation freshwater)
+
+        output_df = pd.concat(
+            [
+                output_df,
+                make_df(
+                    "output",
+                    technology="basin_to_reg_plus",
+                    value=1,
+                    unit="MCM",
                     level="water_supply",
                     commodity="freshwater",
                     time_dest="year",
@@ -628,13 +752,32 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
         # dummy variable cost for dummy water to energy technology
         var = make_df(
             "var_cost",
-            technology="basin_to_reg",
+            technology="basin_to_reg_core",
             mode=df_node["mode"],
             node_loc=df_node["region"],
             value=20 * USD_KM3_TO_USD_MCM,
             unit="USD/MCM",
         ).pipe(broadcast, year_vtg=year_wat, time=pd.Series(sub_time))
         var["year_act"] = var["year_vtg"]
+
+        # dummy variable cost for basin_to_reg_plus technology (irrigation freshwater)
+        var = pd.concat(
+            [
+                var,
+                make_df(
+                    "var_cost",
+                    technology="basin_to_reg_plus",
+                    mode=df_node["mode"],
+                    node_loc=df_node["region"],
+                    value=20 * USD_KM3_TO_USD_MCM,
+                    unit="USD/MCM",
+                ).pipe(broadcast, year_vtg=year_wat, time=pd.Series(sub_time)),
+            ]
+        )
+        basin_to_reg_plus_mask = var["technology"] == "basin_to_reg_plus"
+        var.loc[basin_to_reg_plus_mask, "year_act"] = var.loc[
+            basin_to_reg_plus_mask, "year_vtg"
+        ]
         # # Dummy cost for extract surface ewater to prioritize water sources
         # var = pd.concat([var, make_df(
         #     "var_cost",
@@ -667,13 +810,31 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
         share = make_df(
             "share_mode_up",
             shares="share_basin",
-            technology="basin_to_reg",
+            technology="basin_to_reg_core",
             mode=df_sw["mode"],
             node_share=df_sw["MSGREG"],
             time=df_sw["time"],
             value=df_sw["share"],
             unit="%",
             year_act=df_sw["year"],
+        )
+
+        # share_mode_up for basin_to_reg_plus technology (irrigation freshwater)
+        share = pd.concat(
+            [
+                share,
+                make_df(
+                    "share_mode_up",
+                    shares="share_basin",
+                    technology="basin_to_reg_plus",
+                    mode=df_sw["mode"],
+                    node_share=df_sw["MSGREG"],
+                    time=df_sw["time"],
+                    value=df_sw["share"],
+                    unit="%",
+                    year_act=df_sw["year"],
+                ),
+            ]
         )
 
         results["share_mode_up"] = share
@@ -709,7 +870,7 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                 make_df(
                     "technical_lifetime",
                     technology="extract_gw_fossil",
-                    value=20,
+                    value=5,  # 5 Year TL to further discourage use.
                     unit="y",
                 )
                 .pipe(broadcast, year_vtg=year_wat, node_loc=df_node["node"])
@@ -745,23 +906,64 @@ def add_water_supply(context: "Context") -> dict[str, pd.DataFrame]:
                 make_df(
                     "inv_cost",
                     technology="extract_gw_fossil",
-                    value=(54.52 * 150) * USD_KM3_TO_USD_MCM,
-                    # assume higher as normal GW
+                    value=7808.22 * USD_KM3_TO_USD_MCM,
+                    # 50% higher than membrane desalination (5205.48 * 1.5)
                     unit="USD/MCM",
                 ).pipe(broadcast, year_vtg=year_wat, node_loc=df_node["node"]),
             ]
         )
 
         results["inv_cost"] = inv_cost
-
+        results["technical_lifetime"] = pd.concat(
+            [results["technical_lifetime"], saline_water_cool_tl]
+        )
+        results["inv_cost"] = pd.concat(
+            [results["inv_cost"], saline_water_cool_inv_cost]
+        )
         fix_cost = make_df(
             "fix_cost",
             technology="extract_gw_fossil",
-            value=300 * USD_KM3_TO_USD_MCM,  # assumed
+            value=6780.83 * USD_KM3_TO_USD_MCM,
+            # 50% higher than distillation fix_cost (4520.55 * 1.5)
             unit="USD/MCM",
         ).pipe(broadcast, yv_ya_gw, node_loc=df_node["node"])
 
         results["fix_cost"] = fix_cost
+
+        # Add variable cost for fossil groundwater to make it truly expensive
+        var_cost_fossil = make_df(
+            "var_cost",
+            technology="extract_gw_fossil",
+            value=1000 * USD_KM3_TO_USD_MCM,
+            # High variable cost to ensure it's only used as last resort
+            unit="USD/MCM",
+            mode="M1",
+        ).pipe(
+            broadcast,
+            yv_ya_gw,
+            node_loc=df_node["node"],
+            time=pd.Series(sub_time),
+        )
+
+        if "var_cost" in results:
+            results["var_cost"] = pd.concat([results["var_cost"], var_cost_fossil])
+        else:
+            results["var_cost"] = var_cost_fossil
+
+        # Add growth constraint for extract_surfacewater (10% annual growth limit)
+        growth_activity_up = make_df(
+            "growth_activity_up",
+            technology="extract_surfacewater",
+            value=0.02,
+            unit="-",
+        ).pipe(
+            broadcast,
+            year_act=year_wat,
+            node_loc=df_node["node"],
+            time=pd.Series(sub_time),
+        )
+
+        results["growth_activity_up"] = growth_activity_up
 
         # Remove duplicates and NaN values from all DataFrames in results
         for key, df in results.items():
@@ -800,11 +1002,16 @@ def add_e_flow(context: "Context") -> dict[str, pd.DataFrame]:
     # Reading data, the data is spatially and temprally aggregated from GHMs
     df_sw, df_gw = read_water_availability(context)
 
-    # reading sample for assiging basins
+    # reading sample for assigning basins
     PATH = package_data_path(
         "water", "delineation", f"basins_by_region_simpl_{context.regions}.csv"
     )
-    df_x = pd.read_csv(PATH)
+    df_x_full = pd.read_csv(PATH)
+    # Index positions of valid basins in the full CSV (for positional CSV filtering)
+    valid_indices = df_x_full[df_x_full["BCU_name"].isin(context.valid_basins)].index
+    df_x = df_x_full[df_x_full["BCU_name"].isin(context.valid_basins)].reset_index(
+        drop=True
+    )
 
     dmd_df = make_df(
         "demand",
@@ -828,6 +1035,7 @@ def add_e_flow(context: "Context") -> dict[str, pd.DataFrame]:
         )
         df_env = pd.read_csv(path1)
         df_env.drop(["Unnamed: 0"], axis=1, inplace=True)
+        df_env = df_env.iloc[valid_indices].reset_index(drop=True)
         df_env.index = df_x["BCU_name"].index
         df_env = df_env.stack().reset_index()
         df_env.columns = pd.Index(["Region", "years", "value"])
@@ -850,8 +1058,7 @@ def add_e_flow(context: "Context") -> dict[str, pd.DataFrame]:
         )
         df_env = pd.read_csv(path1)
         df_env.drop(["Unnamed: 0"], axis=1, inplace=True)
-        # new_cols = pd.to_datetime(df_env.columns, format="%Y/%m/%d")
-        # df_env.columns = new_cols
+        df_env = df_env.iloc[valid_indices].reset_index(drop=True)
         df_env.index = df_x["BCU_name"].index
         df_env = df_env.stack().reset_index()
         df_env.columns = pd.Index(["Region", "years", "value"])

@@ -133,6 +133,7 @@ Quick links to each of the data flows:
 :data:`~.data.ikarus_var_cost`
 :data:`~.data.input_adj_ldv`
 :data:`~.data.input_base`
+:data:`~.data.input_cap_new`
 :data:`~.data.input_ref_ldv`
 :data:`~.data.input_share`
 :data:`~.data.lifetime_ldv`
@@ -147,6 +148,7 @@ Quick links to each of the data flows:
 :data:`~.data.pop_share_driver`
 :data:`~.data.population_suburb_share`
 :data:`~.data.speed`
+:data:`~.data.stock_cap`
 :data:`~.data.t_share_ldv`
 
 .. autodata:: message_ix_models.model.transport.data.act_non_ldv
@@ -227,6 +229,7 @@ Quick links to each of the data flows:
 .. autodata:: message_ix_models.model.transport.data.ikarus_var_cost
 .. autodata:: message_ix_models.model.transport.data.input_adj_ldv
 .. autodata:: message_ix_models.model.transport.data.input_base
+.. autodata:: message_ix_models.model.transport.data.input_cap_new
 .. autodata:: message_ix_models.model.transport.data.input_ref_ldv
 .. autodata:: message_ix_models.model.transport.data.input_share
 .. autodata:: message_ix_models.model.transport.data.lifetime_ldv
@@ -275,6 +278,7 @@ Quick links to each of the data flows:
 
    In MESSAGE(V)-Transport, values from Schäefer et al. (2010) were used.
 
+.. autodata:: message_ix_models.model.transport.data.stock_cap
 .. autodata:: message_ix_models.model.transport.data.t_share_ldv
 
 Other data sources

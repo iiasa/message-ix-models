@@ -1,12 +1,12 @@
 """Utilities for testing :mod:`~message_ix_models.model.transport`."""
 
 import logging
-import platform
 from collections import ChainMap
 from collections.abc import Callable, Hashable, Mapping
 from contextlib import nullcontext
+from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from message_ix import Reporter, Scenario
@@ -16,14 +16,15 @@ from message_ix_models import ScenarioInfo, testing
 from message_ix_models.report.sim import add_simulated_solution
 from message_ix_models.testing import GHA, SOLVE_OPTIONS, bare_res
 from message_ix_models.util import silence_log
-from message_ix_models.util.graphviz import HAS_GRAPHVIZ
 
-from . import Config, build
+from . import build
+from .config import CL_SCENARIO, Config
 
 if TYPE_CHECKING:
     import pandas
     import pint
     from genno import Computer
+    from sdmx.model.common import Code
 
     from message_ix_models import Context
 
@@ -44,10 +45,6 @@ MARK: Mapping[Hashable, pytest.MarkDecorator] = ChainMap(
             reason="Missing ISR/mer-to-ppp.csv + not supported by MaybeAdaptR11Source",
         ),
         4: pytest.mark.xfail(reason="Currently unsupported"),
-        7: pytest.mark.xfail(
-            condition=GHA and platform.system() == "Darwin" and not HAS_GRAPHVIZ,
-            reason="Graphviz missing on macos-13 GitHub Actions runners",
-        ),
         9: pytest.mark.xfail(reason="Missing R14 input data/config"),
         10: pytest.mark.usefixtures(
             "advance_test_data", "iea_eweb_test_data", "ssp_user_data"
@@ -72,7 +69,7 @@ make_mark: dict[Hashable, Callable[..., pytest.MarkDecorator]] = {
 
 
 def assert_units(
-    df: "pandas.DataFrame", expected: Union[str, dict, "pint.Unit", "pint.Quantity"]
+    df: "pandas.DataFrame", expected: "str | dict | pint.Unit | pint.Quantity"
 ):
     """Assert that `df` has the unique, `expected` units."""
     import pint
@@ -95,20 +92,28 @@ def assert_units(
 
 def configure_build(
     test_context: "Context",
-    *,
     regions: str,
     years: str,
-    tmp_path: Optional[Path] = None,
-    options=None,
+    tmp_path: Path | None = None,
+    **kwargs,
 ) -> tuple["Computer", ScenarioInfo]:
+    """:func:`.transport.build.get_computer` wrapper for testing."""
     test_context.update(regions=regions, years=years, output_path=tmp_path)
 
-    # By default, omit plots while testing
-    options = options or {}
+    # Set defaults for some arguments to get_computer
+    kwargs.setdefault("visualize", False)
+
+    # Set defaults for some options; use a copy of any passed arg
+    options = kwargs["options"] = kwargs.pop("options", {}).copy()
+
+    # Use scenario code "SSP2"
+    options.setdefault("code", _default_scenario_code())
+
+    # Omit plots for shorter test run times
     options.setdefault("extra_modules", [])
     options["extra_modules"].append("-plot")
 
-    c = build.get_computer(test_context, visualize=False, options=options)
+    c = build.get_computer(test_context, **kwargs)
 
     return c, test_context.transport.base_model_info
 
@@ -116,7 +121,7 @@ def configure_build(
 def built_transport(
     request: "pytest.FixtureRequest",
     context: "Context",
-    options: Optional[dict] = None,
+    options: dict | None = None,
     solved: bool = False,
     quiet: bool = True,
 ) -> Scenario:
@@ -176,8 +181,14 @@ def built_transport(
     return result
 
 
+@cache
+def _default_scenario_code() -> "Code":
+    """Return a default scenario code for :meth:`.configure_build`."""
+    return CL_SCENARIO.get()["SSP2"]
+
+
 def simulated_solution(
-    request: "pytest.FixtureRequest", context: "Context", build: bool
+    request: "pytest.FixtureRequest", context: "Context", build: bool, **options
 ) -> Reporter:
     """Return a :class:`.Reporter` with a simulated model solution.
 
@@ -200,7 +211,7 @@ def simulated_solution(
     if build:
         # Use some default options to force built_transport → build.main() →
         # build.get_computer() to generate config
-        options = dict(dummy_LDV=False)
+        options.setdefault("dummy_LDV", False)
 
         # Build the base model
         scenario = built_transport(request, context, options=options, solved=False)
@@ -220,7 +231,7 @@ def simulated_solution(
         rep = reporter_from_excel(path)
 
         # Ensure a Config object
-        config = Config.from_context(context)
+        config = Config.from_context(context, options)
 
         # Retrieve the ScenarioInfo generated in reporter_from_excel()
         info = rep.graph["scenario info"]

@@ -153,6 +153,7 @@ cache/
 
 # Scratch files
 *scratch*
+<<<<<<< HEAD
 message_ix_models/data/ssp/0000000000000-ssp_basic_drivers_release_3.2.beta_full.csv.xz
 .gitignore
 message_ix_models/data/ssp/1706548837040-ssp_basic_drivers_release_3.0_full.csv.gz
@@ -173,3 +174,15 @@ SSP_SSP2_v5.3.1_baseline_1000f.csv
 SSP_SSP2_v5.3.1_baseline_1000f.xlsx
 hyway_SSP_SSP2_v6.2_baseline_1000f_h2_ct_h2_emissions_h2_report.xlsx
 message_ix_models/data/hydrogen/debug_utils/
+=======
+
+# GDX and input files
+scenario_parameters.pkl
+*/data/bilateralize/gdx/*
+*/data/bilateralize/diagnostics/*
+*/projects/*/diagnostics/*
+*/data/bilateralize/*/edit_files/*
+*/data/bilateralize/*/bare_files/*
+*/data/bilateralize/*/GEM/*
+/message_ix_models/project/newpathways/diagnostics/data
+>>>>>>> c936588a4cb3c03cc91ded4b582d546883436778

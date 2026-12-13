@@ -6,13 +6,13 @@ from collections.abc import Hashable, Sequence
 from functools import partial
 from itertools import product
 from operator import gt, le, lt
-from typing import TYPE_CHECKING, Any, Literal, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import genno
 import numpy as np
 import pandas as pd
 import xarray as xr
-from genno import Computer, KeySeq, Operator, quote
+from genno import Computer, Key, Operator, quote
 from genno.operator import apply_units, as_quantity, rename_dims
 from genno.testing import assert_qty_allclose, assert_units
 from scipy import integrate
@@ -22,12 +22,7 @@ from message_ix_models import ScenarioInfo
 from message_ix_models.model.structure import get_codelist
 from message_ix_models.project.navigate import T35_POLICY
 from message_ix_models.report.operator import compound_growth
-from message_ix_models.util import (
-    MappingAdapter,
-    datetime_now_with_tz,
-    minimum_version,
-    show_versions,
-)
+from message_ix_models.util import MappingAdapter, datetime_now_with_tz, show_versions
 
 from .config import Config
 
@@ -210,9 +205,9 @@ def broadcast(q1: "AnyQuantity", q2: "AnyQuantity") -> "AnyQuantity":
 
 def broadcast_t_c_l(
     technologies: list[Code],
-    commodities: list[Union[Code, str]],
+    commodities: list[Code | str],
     kind: str,
-    default_level: Optional[str] = None,
+    default_level: str | None = None,
 ) -> "AnyQuantity":
     """Return a Quantity for broadcasting dimension (t) to (c, l) for `kind`.
 
@@ -360,9 +355,9 @@ def distance_nonldv(context: "Context") -> "AnyQuantity":
     source_kw = dict(measure="Vehicle use", aggregate=True)
     keys = exo_data.prepare_computer(context, c, "IEA EEI", source_kw)
 
-    ks = KeySeq(keys[0])
+    ks = Key(keys[0])
 
-    c.add(ks[0], "select", ks.base, indexers={"SECTOR": "transport"}, drop=True)
+    c.add(ks[0], "select", ks, indexers={"SECTOR": "transport"}, drop=True)
     c.add(ks[1], "rename", ks[0], quote({"Mode/vehicle type": "t"}))
     # Replace IEA EEI technology codes with MESSAGEix-Transport ones
     c.add(ks[2], "relabel", ks[1], labels=dict(t=EEI_TECH_MAP))
@@ -582,7 +577,7 @@ def factor_ssp(
     years: list[int],
     *others: list,
     info: "message_ix_models.model.transport.factor.Factor",
-    extra_dims: Optional[Sequence[str]] = None,
+    extra_dims: Sequence[str] | None = None,
 ) -> "AnyQuantity":
     """Return a scaling factor for an SSP realization."""
     kw = dict(n=nodes, y=years, scenario=config["transport"].ssp)
@@ -707,8 +702,8 @@ def max(
     qty: "AnyQuantity",
     dim: "Dims" = None,
     *,
-    skipna: Optional[bool] = None,
-    keep_attrs: Optional[bool] = None,
+    skipna: bool | None = None,
+    keep_attrs: bool | None = None,
     **kwargs: Any,
 ) -> "AnyQuantity":
     """Like :meth:`xarray.DataArray.max`."""
@@ -750,8 +745,8 @@ def min(
     qty: "AnyQuantity",
     dim: "Dims" = None,
     *,
-    skipna: Optional[bool] = None,
-    keep_attrs: Optional[bool] = None,
+    skipna: bool | None = None,
+    keep_attrs: bool | None = None,
     **kwargs: Any,
 ) -> "AnyQuantity":
     """Like :meth:`xarray.DataArray.min`."""
@@ -837,7 +832,7 @@ def price_units(qty: "TQuantity") -> "TQuantity":
 
 
 def quantity_from_config(
-    config: dict, name: str, dimensionality: Optional[dict] = None
+    config: dict, name: str, dimensionality: dict | None = None
 ) -> "AnyQuantity":
     if dimensionality:
         raise NotImplementedError
@@ -894,8 +889,7 @@ def relabel2(qty: "TQuantity", new_dims: dict) -> "TQuantity":
     return result
 
 
-@minimum_version("python 3.10")
-def uniform_in_dim(value: "AnyQuantity", dim: str = "y") -> "AnyQuantity":
+def uniform_in_dim(value: "TQuantity", dim: str = "y") -> "TQuantity":
     """Construct a uniform distribution from `value` along its :math:`y`-dimension.
 
     `value` must have a dimension `dim` with length 1 and a single value, :math:`k`. The
@@ -927,7 +921,7 @@ def uniform_in_dim(value: "AnyQuantity", dim: str = "y") -> "AnyQuantity":
     # - Group `points` pairwise: (d0, d1), (d1, d2)
     # - On each interval, compute the integral of _uniform() by quadrature.
     # - Convert to Quantity with y-dimension, labelled with interval upper bounds.
-    return genno.Quantity(
+    return type(value)(
         pd.Series(
             {b: integrate.quad(_uniform, a, b)[0] for a, b in pairwise(points)}
         ).rename_axis(dim),
@@ -956,7 +950,14 @@ def sales_fraction_annual(age: "TQuantity") -> "TQuantity":
     # - Group by all dims other than `y`.
     # - Apply the function to each scalar value.
     dims = list(filter(lambda d: d != "y", age.dims))
-    return age.groupby(dims).apply(uniform_in_dim)
+
+    result = cast("TQuantity", age.groupby(dims).apply(uniform_in_dim))
+    # NB Necessary for pandas 3.0 but not 2.3.x: attrs of the return values of
+    #    uniform_in_dim() are not propagated when the groups are reassembled to a full
+    #    AttrSeries.
+    result.units = "dimensionless"
+
+    return result
 
 
 def scenario_codes() -> list[str]:

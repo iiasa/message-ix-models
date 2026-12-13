@@ -10,8 +10,11 @@ from pytest import param
 
 from message_ix_models.model.structure import get_codes
 from message_ix_models.model.transport import Config, build, demand, testing, workflow
+from message_ix_models.model.transport import plot as plots
 from message_ix_models.model.transport.testing import MARK, make_mark
+from message_ix_models.model.workflow import STAGE
 from message_ix_models.project.ssp import SSP_2017, SSP_2024
+from message_ix_models.report import plot
 
 log = logging.getLogger(__name__)
 
@@ -97,7 +100,6 @@ def test_exo_pdt(test_context, ssp, regions="R12", years="B"):
     )
 
 
-@MARK[7]
 @build.get_computer.minimum_version
 def test_exo_report(test_context, tmp_path):
     """Exogenous demand results can be plotted.
@@ -116,16 +118,17 @@ def test_exo_report(test_context, tmp_path):
     key = Key("pdt", "nyt")
 
     # Graph structure can be visualized
-    import dask
-    from dask.optimization import cull
-
-    dsk, deps = cull(c.graph, key)
     path = tmp_path / "demand-graph.pdf"
     log.info(f"Visualize compute graph at {path}")
-    dask.visualize(dsk, filename=str(path))
+    c.visualize(path, key)
+
+    # Add all BUILD/single plots and necessary keys, e.g. 'scenario'
+    plot.prepare_computer(c, plots, "demand plots", stage=STAGE.BUILD)
+
+    # Select only a couple
+    c.add("demand plots", ["plot demand-exo", "plot demand-exo-capita"])
 
     # Plots can be generated
-    c.add("demand plots", ["plot demand-exo", "plot demand-exo-capita"])
     c.get("demand plots")
 
 
@@ -232,7 +235,6 @@ def test_urban_rural_shares(test_context, tmp_path, regions, years, pop_scen):
 
 
 @MARK["#375"]
-@MARK[7]
 @build.get_computer.minimum_version
 @workflow.generate.minimum_version
 @pytest.mark.parametrize(

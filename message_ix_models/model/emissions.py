@@ -2,7 +2,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 import genno
 import pandas as pd
@@ -70,10 +70,12 @@ class PRICE_EMISSION(ExoDataSource):
         # Map e.g. "type_tec" → "type_tec", even if not in RENAME_DIMS
         dims = {d: d for d in self.key.dims} | RENAME_DIMS
 
-        return load_file(self.path, dims=dims)
+        # TODO Either read units from file or config; or validate that units are
+        #      consistent with these
+        return load_file(self.path, dims=dims, units="USD / t")
 
 
-def get_emission_factors(units: Optional[str] = None) -> "AnyQuantity":
+def get_emission_factors(units: str | None = None) -> "AnyQuantity":
     """Return carbon emission factors.
 
     Values are from the file :file:`message_ix_models/data/ipcc/1996_v3_t1-2.csv`, in
@@ -135,7 +137,10 @@ def get_emission_factors(units: Optional[str] = None) -> "AnyQuantity":
         # Identify a GWP factor for target `units`, if any
         to_units, to_species = split_species(units)
         gwp_factor = convert_gwp(
-            "AR5GWP100", (1.0, str(result.units)), "C", to_species
+            "AR5GWP100",
+            (1.0, str(result.units)),
+            "C",
+            to_species,  # type: ignore [arg-type]
         ).magnitude
     else:
         gwp_factor, to_units = 1.0, result.units
@@ -149,7 +154,7 @@ def get_emission_factors(units: Optional[str] = None) -> "AnyQuantity":
 def add_tax_emission(
     scen: Scenario,
     price: float,
-    conversion_factor: Optional[float] = None,
+    conversion_factor: float | None = None,
     drate_parameter="drate",
 ) -> None:
     """Add a global CO₂ price to `scen`.
@@ -214,7 +219,7 @@ def add_tax_emission(
         scen.add_par(name, data)
 
 
-def split_species(unit_expr: str) -> tuple[str, Optional[str]]:
+def split_species(unit_expr: str) -> tuple[str, str | None]:
     """Split `unit_expr` to an expression without a unit mention, and maybe species."""
     if match := re.fullmatch("(.*)(CO2|C)(.*)", unit_expr):
         return f"{match.group(1)}{match.group(3)}", match.group(2)

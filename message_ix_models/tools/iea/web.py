@@ -1,18 +1,16 @@
 """Tools for IEA (Extended) World Energy Balance (WEB) data."""
 
 import logging
-import zipfile
 from collections.abc import Hashable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import Flag
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Optional, Union
+from typing import TYPE_CHECKING, Any, Literal
 
 import genno
 import pandas as pd
 from genno import Key
 from genno.operator import concat
-from platformdirs import user_cache_path
 
 from message_ix_models.model.structure import get_codelist
 from message_ix_models.tools.exo_data import BaseOptions, ExoDataSource, register_source
@@ -23,6 +21,7 @@ from message_ix_models.util import (
     path_fallback,
 )
 from message_ix_models.util._logging import silence_log
+from message_ix_models.util.zipfile import extract_if_newer
 
 if TYPE_CHECKING:
     import os
@@ -113,9 +112,7 @@ class TRANSFORM(Flag):
     DEFAULT = A
 
     @classmethod
-    def from_value(
-        cls, value: Union[str, int, "TRANSFORM", None] = None
-    ) -> "TRANSFORM":
+    def from_value(cls, value: "str | int | TRANSFORM | None" = None) -> "TRANSFORM":
         """Return a member of the enumeration given a name, :class:`int`, or None.
 
         :meth:`.is_valid` is called on the result.
@@ -162,10 +159,10 @@ class IEA_EWEB(ExoDataSource):
         edition: str = ""
 
         #: Select only these labels from the 'PRODUCT' dimension.
-        product: Union[str, list[str]] = ""
+        product: str | list[str] = ""
 
         #: Select only these labels from the 'FLOW' dimension.
-        flow: Union[str, list[str]] = ""
+        flow: str | list[str] = ""
 
         #: Either "A" (default) or "B". See :meth:`.transform`.
         transform: TRANSFORM = TRANSFORM.DEFAULT
@@ -321,25 +318,6 @@ def fwf_to_csv(path: Path, progress: bool = False) -> Path:  # pragma: no cover
     return path_out
 
 
-def unpack_zip(path: Path) -> Path:
-    """Unpack a ZIP archive."""
-    cache_dir = user_cache_path("message-ix-models", ensure_exists=True).joinpath("iea")
-
-    log.info(f"Decompress {path} to {cache_dir}")
-    with zipfile.ZipFile(path) as zf:
-        members = zf.infolist()
-        assert 1 == len(members)
-        zi = members[0]
-
-        # Candidate path for the extracted file
-        target = cache_dir.joinpath(zi.filename)
-        if target.exists() and target.stat().st_size >= zi.file_size:
-            log.info(f"Skip extraction of {target}")
-            return target
-        else:
-            return Path(zf.extract(members[0], path=cache_dir))
-
-
 @cached
 def iea_web_data_for_query(
     base_path: Path, *filenames: str, query_expr: str
@@ -361,7 +339,11 @@ def iea_web_data_for_query(
         path = base_path.joinpath(filename)
 
         if path.suffix == ".zip":
-            path = unpack_zip(path)
+            # Identify the same path used by the @cached decorator
+            from message_ix_models.util import cache
+
+            target_dir = cache.COMPUTER.graph["config"]["cache_path"].joinpath("iea")
+            path, *_ = extract_if_newer(path, target_dir=target_dir)
 
         if path.suffix == ".TXT":  # pragma: no cover
             names_to_read.append(fwf_to_csv(path, progress=True))
@@ -386,7 +368,7 @@ def load_data(
     provider: str,
     edition: str,
     query_expr="MEASURE == 'TJ' and TIME >= 1980",
-    path: Optional[Path] = None,
+    path: Path | None = None,
 ) -> pd.DataFrame:
     """Load data from the IEA World Energy Balances.
 
@@ -416,7 +398,7 @@ def load_data(
 
 
 def generate_code_lists(
-    provider: str, edition: str, output_path: Optional["os.PathLike"] = None
+    provider: str, edition: str, output_path: "os.PathLike | None" = None
 ) -> None:
     """Extract structure from the data itself."""
     import sdmx.model.v21 as m

@@ -8,13 +8,7 @@ from genno import Computer, Key
 from sdmx.model.common import Code
 from sdmx.model.v21 import Annotation
 
-from message_ix_models.model.transport import (
-    build,
-    # Ensure .util.sdmx.DATAFLOW is populated. This seems needed only for Python ≤ 3.9
-    # TODO Remove once Python 3.9 is no longer supported
-    data,  # noqa: F401
-    testing,
-)
+from message_ix_models.model.transport import build, testing
 from message_ix_models.util.sdmx import (
     DATAFLOW,
     Dataflow,
@@ -97,6 +91,8 @@ class TestDataflow:
         # Dimensions are as expected
         assert set(Key(result).dims) == set(file.key.dims)
 
+        # log.info(f"{len(result)} observations")  # DEBUG
+
     def test_generate_csv_template(self, any_df: "Dataflow") -> None:
         with pytest.raises(NotImplementedError):
             any_df.generate_csv_template()
@@ -134,7 +130,7 @@ class TestItemSchemeEnum:
             ("ICONICS:SSP(2024)", f"{_urn_prefix}.codelist.Code=ICONICS:SSP(2024).1"),
             ("SSP(2017)", f"{_urn_prefix}.codelist.Code=ICONICS:SSP(2017).1"),
             ("SSP(2024)", f"{_urn_prefix}.codelist.Code=ICONICS:SSP(2024).1"),
-            ("SSP", f"{_urn_prefix}.codelist.Code=ICONICS:SSP(2017).1"),
+            ("SSP", f"{_urn_prefix}.codelist.Code=ICONICS:SSP(2024).1"),
             ("AGENCIES", f"{_urn_prefix}.base.Agency=IIASA_ECE:AGENCIES(0.1).IEA"),
         ),
     )
@@ -161,10 +157,11 @@ class TestItemSchemeEnum:
         def _exp_max_value(cls) -> int:
             """Expected maximum value.
 
-            Currently the NONE value counts towards len(cls) with Python 3.9, but not
-            with Python 3.13. It's unclear why.
+            In Python 3.11 there were changes to len(Flag) such that the NONE value no
+            longer counts towards len().
+            https://docs.python.org/3/whatsnew/3.11.html#enum
             """
-            L = len(cls) - 1 - (0 if sys.version_info >= (3, 10) else 1)
+            L = len(cls) - 1 - (0 if sys.version_info >= (3, 11) else 1)
             return 2**L
 
         # Expected maximum value
@@ -219,7 +216,7 @@ def test_eval_anno(caplog, recwarn):
         ("ICONICS:SSP(2024)", "Codelist=ICONICS:SSP(2024)"),
         ("SSP(2017)", "Codelist=ICONICS:SSP(2017)"),
         ("SSP(2024)", "Codelist=ICONICS:SSP(2024)"),
-        ("SSP", "Codelist=ICONICS:SSP(2017)"),
+        ("SSP", "Codelist=ICONICS:SSP(2024)"),
         ("AGENCIES", "AgencyScheme=IIASA_ECE:AGENCIES(0.1)"),
         ("IIASA_ECE:AGENCIES", "AgencyScheme=IIASA_ECE:AGENCIES(0.1)"),
         ("IIASA_ECE:AGENCIES(0.1)", "AgencyScheme=IIASA_ECE:AGENCIES(0.1)"),

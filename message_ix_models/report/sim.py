@@ -7,7 +7,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from functools import cache, lru_cache, partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any
 
 import genno
 import pandas as pd
@@ -104,7 +104,8 @@ def dims_of(info: "Item") -> dict[str, str]:
 @lru_cache(1)
 def to_simulate():
     """Return items to be included in a simulated solution."""
-    from message_ix.models import MACRO, MESSAGE
+
+    from message_ix_models.util._message_ix import MACRO, MESSAGE
 
     # Items to included in a simulated solution: MESSAGE sets and parameters; some
     # variables
@@ -148,7 +149,7 @@ def reporter_from_excel(path: "Path") -> "Reporter":
 
 
 def simulate_qty(
-    name: str, dims: list[str], item_data: Union[dict, pd.DataFrame]
+    name: str, dims: list[str], item_data: dict | pd.DataFrame
 ) -> "AnyQuantity":
     """Return simulated data for item `name`.
 
@@ -235,8 +236,8 @@ def data_from_file(path: Path, *, name: str, dims: Sequence[str]) -> "AnyQuantit
 def add_simulated_solution(
     rep: Reporter,
     info: ScenarioInfo,
-    data: Optional[dict] = None,
-    path: Optional[Path] = None,
+    data: dict | None = None,
+    path: Path | None = None,
 ):
     """Add a simulated model solution to `rep`.
 
@@ -264,7 +265,7 @@ def add_simulated_solution(
     N = len(rep.graph)
 
     # Ensure "scenario" is present in the graph
-    rep.graph.setdefault("scenario", None)
+    rep.graph.setdefault("scenario", info)
 
     # Add simulated data
     data = data or dict()
