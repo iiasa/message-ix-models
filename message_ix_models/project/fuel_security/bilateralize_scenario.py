@@ -252,7 +252,9 @@ def bilateralize_scenario(project_name, config_name, scenario, target_scenario =
             diversification penalty for each fuel (gas, oil, foil, loil) in the config's
             ``import_diversification`` block, with that fuel's tiers and basis (see
             :func:`.import_diversification.add_import_diversification`). A fuel is
-            skipped if its block has ``enabled: false``.
+            skipped if its block has ``enabled: false``. Tiers given as
+            ``price_fraction`` are priced off `scenario`'s PRICE_COMMODITY, so
+            `scenario` must then be solved.
         **contract_kwargs: Passed to :func:`.lt_contracts.add_contract_bounds`, e.g.
             ``contract_share`` (default 0.9).
     """
@@ -392,11 +394,21 @@ def bilateralize_scenario(project_name, config_name, scenario, target_scenario =
         fuel_config = fuel_config or {}
         if not (import_diversification and fuel_config.get("enabled", True)):
             continue
-        tiers = [(float(t["share"]), float(t["cost"]))
-                 for t in fuel_config.get("tiers", [])] or DEFAULT_TIERS
+        tier_config = fuel_config.get("tiers", [])
+        # Each tier has either "cost" (USD/kWa) or "price_fraction" (fraction of the
+        # importer's price of the fuel in the input scenario), the same for all tiers
+        by_price = any("price_fraction" in t for t in tier_config)
+        if by_price and not all("price_fraction" in t for t in tier_config):
+            raise ValueError(f"import_diversification.{fuel}: give every tier either "
+                             "'cost' or 'price_fraction', not a mix")
+        key = "price_fraction" if by_price else "cost"
+        tiers = [(float(t["share"]), float(t[key])) for t in tier_config] or DEFAULT_TIERS
         basis = fuel_config.get("basis", "imports")
-        print(f"Add {fuel} import diversification penalty ({basis} basis, tiers {tiers})")
-        add_import_diversification(out_scenario, tiers=tiers, basis=basis, fuel=fuel)
+        unit = "x price" if by_price else "USD/kWa"
+        print(f"Add {fuel} import diversification penalty ({basis} basis, "
+              f"tiers {tiers} {unit})")
+        add_import_diversification(out_scenario, tiers=tiers, basis=basis, fuel=fuel,
+                                   price_scenario=scenario if by_price else None)
 
     print("Solve scenario")
     out_scenario.solve(quiet=False, model="MESSAGE",

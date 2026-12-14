@@ -16,6 +16,12 @@ that route i->j supplies above s_k of j's supply costs c_k (USD/kWa) relative to
 buying that GWa elsewhere. Tiers add up: above s_3 an extra GWa costs c_1 + c_2 + c_3.
 The penalty is soft, so shocks (bounds on routes) always stay feasible.
 
+c_k is either a fixed USD/kWa per tier, or a fraction f_k of the importer's price of the
+fuel: c_k(j, y) = f_k * PRICE_COMMODITY(j, y) of the fuel's delivered commodity (see
+:data:`FUELS`), read from a solved reference scenario (see :func:`importer_prices`).
+A price-based penalty scales with the value of the fuel, so the same fractions weigh
+the same for gas and oil, and track regional and future price differences.
+
 Written out as relation_activity coefficients at node_rel = j (relation_upper = 0):
     i's routes to j:                1 - s_k
     other exporters' routes to j:   -s_k
@@ -34,16 +40,20 @@ log = logging.getLogger(__name__)
 # (threshold share, penalty in USD/kWa) per tier
 DEFAULT_TIERS = [(0.40, 25.0), (0.55, 50.0), (0.70, 100.0)]
 
-# Per fuel: bilateral trade technologies (<prefix>_exp_<importer suffix>) and the
-# domestic extraction technologies used by basis="supply". "oil" is crude; the oil
-# products have domestic=None (their domestic supply is refinery output, not
-# extraction), so they support basis="imports" only.
+# Per fuel: bilateral trade technologies (<prefix>_exp_<importer suffix>), the
+# domestic extraction technologies used by basis="supply", and the (commodity, level)
+# whose PRICE_COMMODITY is the importer's price of the fuel (the level imports are
+# delivered to). "oil" is crude; the oil products have domestic=None (their domestic
+# supply is refinery output, not extraction), so they support basis="imports" only.
 FUELS = {
-    "gas": {"routes": ("gas_piped", "LNG_shipped"), "domestic": r"^gas_extr_\d+$"},
+    "gas": {"routes": ("gas_piped", "LNG_shipped"), "domestic": r"^gas_extr_\d+$",
+            "price": ("gas", "secondary")},
     "oil": {"routes": ("crudeoil_piped", "crudeoil_shipped"),
-            "domestic": r"^oil_extr_\d+$"},
-    "foil": {"routes": ("foil_piped", "foil_shipped"), "domestic": None},
-    "loil": {"routes": ("loil_piped", "loil_shipped"), "domestic": None},
+            "domestic": r"^oil_extr_\d+$", "price": ("crudeoil", "secondary")},
+    "foil": {"routes": ("foil_piped", "foil_shipped"), "domestic": None,
+             "price": ("fueloil", "secondary")},
+    "loil": {"routes": ("loil_piped", "loil_shipped"), "domestic": None,
+             "price": ("lightoil", "secondary")},
 }
 
 SLACK_LEVEL = "dummy_slack"
@@ -88,16 +98,68 @@ def _tec_modes(scenario: message_ix.Scenario, years: list[int], fuel: str) -> pd
     return out.drop(columns="node_dest").drop_duplicates()
 
 
+def importer_prices(scenario: message_ix.Scenario, fuel: str, nodes: list[str],
+                    years: list[int]) -> pd.DataFrame:
+    """Price of `fuel` at each importer and year, from a solved `scenario`.
+
+    Reads PRICE_COMMODITY of the fuel's (commodity, level) in :data:`FUELS`, in the
+    scenario's own unit (USD_2010/kWa in MESSAGEix-GLOBIOM, the var_cost unit). A
+    missing or non-positive price is filled with the mean over the other nodes in that
+    year, then from the nearest year of the same node.
+
+    Returns:
+        Columns node_loc, year_act, price: one row per node and year.
+    """
+    if not scenario.has_solution():
+        raise ValueError(f"{scenario.model}/{scenario.scenario} has no solution; a "
+                         "solved scenario is needed for price-based penalties")
+    commodity, level = FUELS[fuel]["price"]
+    p = scenario.var("PRICE_COMMODITY", filters={"commodity": [commodity],
+                                                 "level": [level]})
+    if p.empty:
+        raise ValueError(f"No PRICE_COMMODITY for {commodity}/{level} in "
+                         f"{scenario.model}/{scenario.scenario}")
+    p = p[p["time"] == "year"] if "time" in p.columns else p
+    wide = (p.assign(year=p["year"].astype(int))
+            .pivot_table(index="node", columns="year", values="lvl", aggfunc="mean")
+            .reindex(index=nodes, columns=years))
+    wide = wide.where(wide > 0)
+    missing = wide.isna()
+    if missing.any().any():
+        log.warning(f"{fuel}: filling {int(missing.sum().sum())} missing/non-positive "
+                    f"{commodity}/{level} prices at "
+                    f"{sorted(wide.index[missing.any(axis=1)])}")
+        wide = wide.apply(lambda col: col.fillna(col.mean()))  # other nodes, same year
+        wide = wide.ffill(axis=1).bfill(axis=1)  # same node, nearest year
+    if wide.isna().any().any():
+        raise ValueError(f"No usable {commodity}/{level} price for {fuel} in some years")
+    return (wide.rename_axis(index="node_loc", columns="year_act")
+            .stack().rename("price").reset_index())
+
+
+def _node_prices(prices: pd.DataFrame, node: str, years: list[int], fuel: str):
+    """Array of `node`'s price in each of `years`, from :func:`importer_prices`."""
+    p = prices[prices["node_loc"] == node].set_index("year_act")["price"].reindex(years)
+    if p.isna().any():
+        raise ValueError(f"No {fuel} price for {node} in years "
+                         f"{list(p.index[p.isna()])}")
+    return p.to_numpy()
+
+
 def build_diversification(scenario: message_ix.Scenario,
                           tiers: list[tuple[float, float]] = DEFAULT_TIERS,
                           importers: list[str] | None = None,
                           basis: str = "imports",
                           fuel: str = "gas",
+                          prices: pd.DataFrame | None = None,
                           ) -> dict[str, pd.DataFrame]:
     """Build the relation and slack-technology data (does not modify `scenario`).
 
     Args:
-        tiers: (threshold share, penalty in USD/kWa).
+        tiers: (threshold share, penalty) per tier. The penalty is in USD/kWa, or a
+            fraction of the importer's price of the fuel if `prices` is given.
+        prices: From :func:`importer_prices` (node_loc, year_act, price). If given,
+            tier k at importer j in year y costs penalty_k * price(j, y).
         importers: Nodes to apply it to. Default: every node with an incoming route.
         basis: Denominator of the share. "imports": the importer's total imports of
             the fuel. "supply": imports + domestic extraction - the importer's exports.
@@ -132,6 +194,7 @@ def build_diversification(scenario: message_ix.Scenario,
         into_j = routes[routes["importer"] == j]
         dom_j = domestic[domestic["node_loc"] == j]
         exp_j = routes[routes["node_loc"] == j]
+        price_j = 1.0 if prices is None else _node_prices(prices, j, years, fuel)
         for i in sorted(into_j["node_loc"].unique()):
             for k, (share, cost) in enumerate(tiers, start=1):
                 rel = _relation_name(fuel, i, j, k)
@@ -144,7 +207,8 @@ def build_diversification(scenario: message_ix.Scenario,
                 slack_rows.append(pd.DataFrame({"node_loc": j,
                                                 "technology": _slack_tec(fuel, i, k),
                                                 "mode": "M1", "year_act": years,
-                                                "relation": rel, "value": -1.0, "cost": cost}))
+                                                "relation": rel, "value": -1.0,
+                                                "cost": cost * price_j}))
 
     rel_df = pd.concat(rel_rows + [s.drop(columns="cost") for s in slack_rows])
     rel_df = rel_df.merge(
@@ -192,14 +256,33 @@ def add_import_diversification(scenario: message_ix.Scenario,
                                importers: list[str] | None = None,
                                basis: str = "imports",
                                fuel: str = "gas",
+                               price_scenario: message_ix.Scenario | None = None,
                                ) -> dict[str, pd.DataFrame]:
     """Add the soft import-diversification penalty for `fuel` to `scenario` (unsolved).
 
     See the module docstring for the formulation and `build_diversification` for the
-    arguments. Returns the data that was added.
+    other arguments. Returns the data that was added.
+
+    Args:
+        price_scenario: Solved scenario to take importer prices from. If given, the
+            second value of each tier is a fraction of that price (see
+            :func:`importer_prices`), not USD/kWa.
     """
+    prices = None
+    if price_scenario is not None:
+        fmy = scenario.firstmodelyear
+        years = sorted(int(y) for y in scenario.set("year") if int(y) >= fmy)
+        if importers is None:
+            tm = _tec_modes(scenario, years, fuel)
+            nodes = sorted(tm.loc[tm["kind"] == "route", "importer"].unique())
+        else:
+            nodes = list(importers)
+        prices = importer_prices(price_scenario, fuel, nodes, years)
+        log.info(f"{fuel} prices from {price_scenario.model}/{price_scenario.scenario} "
+                 f"(USD/kWa), mean by year: "
+                 f"{prices.groupby('year_act')['price'].mean().round(1).to_dict()}")
     data = build_diversification(scenario, tiers=tiers, importers=importers, basis=basis,
-                                 fuel=fuel)
+                                 fuel=fuel, prices=prices)
     with scenario.transact(f"Add {fuel} import diversification penalty"):
         scenario.add_set("commodity", _slack_commodity(fuel))
         scenario.add_set("level", SLACK_LEVEL)
@@ -208,7 +291,8 @@ def add_import_diversification(scenario: message_ix.Scenario,
         for par in ["output", "var_cost", "relation_activity", "relation_upper"]:
             scenario.add_par(par, data[par])
 
-    log.info(f"{fuel} import diversification ({basis} basis): "
+    log.info(f"{fuel} import diversification ({basis} basis, "
+             f"{'price-fraction' if prices is not None else 'USD/kWa'} tiers): "
              f"{len(data['relation'])} relations, "
              f"{len(data['relation_activity'])} relation_activity rows, tiers {tiers}")
     return data

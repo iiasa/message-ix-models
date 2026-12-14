@@ -111,39 +111,43 @@ constrained_tec:
   - loil_shipped
 
 # IMPORT DIVERSIFICATION (soft penalty, per fuel; see import_diversification.py)
-# Each GWa an exporter supplies above `share` of an importer's imports of the fuel
-# costs `cost` (USD/kWa, same unit as var_cost); tiers add up.
+# Each GWa an exporter supplies above `share` of an importer's basis for the fuel costs,
+# per tier, either `cost` (USD/kWa, same unit as var_cost) or `price_fraction` (fraction
+# of the importer's price of the fuel, PRICE_COMMODITY at the secondary level in the
+# solved input scenario). Tiers add up. Use the same key for every tier of a fuel.
 # gas: gas_piped + LNG_shipped; oil: crudeoil_piped + crudeoil_shipped (crude);
-# foil / loil: <product>_piped + <product>_shipped (basis: imports only)
+# foil / loil: <product>_piped + <product>_shipped
+# basis: "imports" (share of the importer's imports) or "supply" (imports + domestic
+# extraction - own exports; gas and oil only, products have no domestic extraction)
 import_diversification:
   gas:
     enabled: true
-    basis: imports  # or "supply": imports + domestic extraction - own exports
+    basis: supply
     tiers:
-      - {share: 0.40, cost: 25}
-      - {share: 0.55, cost: 50}
-      - {share: 0.70, cost: 100}
+      - {share: 0.40, price_fraction: 0.05}
+      - {share: 0.55, price_fraction: 0.10}
+      - {share: 0.70, price_fraction: 0.15}
   oil:
     enabled: true
-    basis: imports
+    basis: supply
     tiers:
-      - {share: 0.40, cost: 25}
-      - {share: 0.55, cost: 50}
-      - {share: 0.70, cost: 100}
+      - {share: 0.40, price_fraction: 0.05}
+      - {share: 0.55, price_fraction: 0.10}
+      - {share: 0.70, price_fraction: 0.15}
   foil:
     enabled: true
     basis: imports  # "supply" not available for products
     tiers:
-      - {share: 0.40, cost: 25}
-      - {share: 0.55, cost: 50}
-      - {share: 0.70, cost: 100}
+      - {share: 0.40, price_fraction: 0.05}
+      - {share: 0.55, price_fraction: 0.10}
+      - {share: 0.70, price_fraction: 0.15}
   loil:
     enabled: true
     basis: imports  # "supply" not available for products
     tiers:
-      - {share: 0.40, cost: 25}
-      - {share: 0.55, cost: 50}
-      - {share: 0.70, cost: 100}
+      - {share: 0.40, price_fraction: 0.05}
+      - {share: 0.55, price_fraction: 0.10}
+      - {share: 0.70, price_fraction: 0.15}
 
 # SENSITIVITY SCENARIOS
 restriction:
