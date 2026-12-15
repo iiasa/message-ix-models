@@ -25,8 +25,8 @@ scenario, technology, node,     year, value
 
 # *,      LDV,        R12_CHN,  2020,  9500  # TH low
 # *,      LDV,        R12_CHN,  2110,  9500  # TH low
-*,        LDV,        R12_CHN,  2020, 15000  # TH high
-*,        LDV,        R12_CHN,  2110, 15000  # TH high
+*,        LDV,        R12_CHN,  2020, 14000  # TH high
+*,        LDV,        R12_CHN,  2110, 12000  # TH high
 # *,      LDV,        R12_CHN,  2020, 16000  # Previous value
 # *,      LDV,        R12_CHN,  2110, 16000  # Previous value
 
