@@ -17,9 +17,10 @@ scenario,    technology, node,     year, value
 *,           LDV,        R12_EEU,  1990, 22
 *,           LDV,        R12_EEU,  2020, 22
 *,           LDV,        R12_EEU,  2110, 16
-*,           LDV,        R12_FSU,  1990, 20
-*,           LDV,        R12_FSU,  2020, 20
-*,           LDV,        R12_FSU,  2110, 18
+*,           LDV,        R12_FSU,  1990, 15
+*,           LDV,        R12_FSU,  2020, 15
+*,           LDV,        R12_FSU,  2025, 15
+*,           LDV,        R12_FSU,  2110, 15
 *,           LDV,        R12_LAM,  1990, 20
 *,           LDV,        R12_LAM,  2020, 20
 *,           LDV,        R12_LAM,  2110, 16
