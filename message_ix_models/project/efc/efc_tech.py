@@ -373,6 +373,23 @@ def _merge_par_data(
     }
 
 
+def _rewire_con_ar_to_jet_fuel(scenario: "message_ix.Scenario") -> None:
+    """Point ``con_ar`` ``input`` from ``lightoil`` to ``jet_fuel``.
+
+    Coefficient, level, and other dims are unchanged. ``emission_factor`` stays
+    on the technology (kerosene CO2).
+    """
+    old = scenario.par(
+        "input", filters={"technology": "con_ar", "commodity": "lightoil"}
+    )
+    if old.empty:
+        log.warning("efc_tech: no con_ar lightoil input rows to rewire")
+        return
+    scenario.remove_par("input", old)
+    scenario.add_par("input", old.assign(commodity="jet_fuel"))
+    log.info("Rewired %d con_ar input rows lightoil → jet_fuel", len(old))
+
+
 def add_data(
     scenario: "message_ix.Scenario",
     dry_run: bool = False,
@@ -396,6 +413,7 @@ def add_data(
     )
     if data:
         add_par_data(scenario, data, dry_run=dry_run)
+    _rewire_con_ar_to_jet_fuel(scenario)
 
 
 def build(

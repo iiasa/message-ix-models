@@ -16,8 +16,12 @@ commodity:
   - NH3
   - coal
   - electr
+  - methanol
+  - ethanol
+  - lightoil
   add:
   - electr_dummy
+  - jet_fuel
 
 level:
   require:
@@ -33,6 +37,7 @@ mode:
   require:
   - M1
   - M2
+  - all
 
 technology:
   require:
@@ -43,6 +48,10 @@ technology:
   - biomass_NH3
   - electr_NH3
   - gas_NH3_ccs
+  - con_ar
+  - conh_ar
+  - conm_ar
+  - conE_ar
 
 type_addon:
   add:

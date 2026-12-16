@@ -90,3 +90,51 @@ growth_new_capacity_lo,R12_CHN,2100,coal_adv_cfNH3,,,,,,,,-0.2,%
 growth_new_capacity_lo,R12_CHN,2110,coal_adv_cfNH3,,,,,,,,-0.2,%
 initial_new_capacity_up,R12_CHN,2030,coal_adv_cfNH3,,,,,,,,0.4,GW
 initial_new_capacity_up,R12_CHN,2035,coal_adv_cfNH3,,,,,,,,0.4,GW
+input,all,all,loil_to_jet,M1,lightoil,final,,,,,1,GWa
+output,all,all,loil_to_jet,M1,jet_fuel,final,,,,,1,GWa
+input,all,all,methanol_to_jet,M1,methanol,final,,,,,2.369048,GWa
+output,all,all,methanol_to_jet,M1,jet_fuel,final,,,,,1,GWa
+input,all,all,ethanol_to_jet,M1,ethanol,final,,,,,1.519274,GWa
+output,all,all,ethanol_to_jet,M1,jet_fuel,final,,,,,1,GWa
+bound_new_capacity_up,all,all,conh_ar,,,,,,,,0,Gv km
+bound_new_capacity_up,all,all,conm_ar,,,,,,,,0,Gv km
+bound_new_capacity_up,all,all,conE_ar,,,,,,,,0,Gv km
+bound_activity_up,all,2025,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2030,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2035,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2040,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2045,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2050,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2055,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2060,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2070,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2080,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2090,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2100,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2110,conh_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2025,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2030,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2035,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2040,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2045,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2050,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2055,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2060,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2070,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2080,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2090,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2100,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2110,conm_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2025,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2030,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2035,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2040,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2045,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2050,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2055,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2060,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2070,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2080,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2090,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2100,conE_ar,all,,,,,,,0,Gv km
+bound_activity_up,all,2110,conE_ar,all,,,,,,,0,Gv km

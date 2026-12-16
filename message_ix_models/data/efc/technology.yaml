@@ -14,3 +14,30 @@ coal_adv_cfNH3:
   description: >-
     10% NH3 cofiring addon on coal_adv (R12_CHN). Consumes NH3@secondary_material,
     reduces coal@secondary, produces electr@secondary.
+
+# Jet-fuel conversion. Activity = 1 GWa jet_fuel@final. Oil/jet LHV 42 GJ/t
+# so lightoil and jet_fuel are 1 GWa : 1 GWa. Coproducts omitted in v1.
+loil_to_jet:
+  name: Light oil to jet fuel
+  description: >-
+    1:1 energy conversion of fossil lightoil@final to jet_fuel@final (42 GJ/t LHV).
+  input: {commodity: lightoil, level: final}
+  output: {commodity: jet_fuel, level: final}
+
+methanol_to_jet:
+  name: Methanol to jet fuel
+  description: >-
+    Methanol-to-jet (MtJ). Jet-cut yield 0.20 t jet / t methanol (MtSynfuels /
+    Liebner, as in Processes 2022). LHV methanol 19.9 GJ/t, jet 42 GJ/t →
+    2.369048 GWa methanol per GWa jet. Diesel/gasoline/LPG coproducts omitted.
+  input: {commodity: methanol, level: final}
+  output: {commodity: jet_fuel, level: final}
+
+ethanol_to_jet:
+  name: Ethanol to jet fuel
+  description: >-
+    Ethanol to jet (not the ASTM ATJ family name). 0.60 t hydrocarbons / t
+    ethanol, 70% jet slate → 0.42 t jet / t ethanol (ChemSusChem 2018). LHV
+    ethanol 26.8 GJ/t, jet 42 GJ/t → 1.519274 GWa ethanol per GWa jet.
+  input: {commodity: ethanol, level: final}
+  output: {commodity: jet_fuel, level: final}
