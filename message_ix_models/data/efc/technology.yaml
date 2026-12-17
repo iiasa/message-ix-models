@@ -21,6 +21,7 @@ loil_to_jet:
   name: Light oil to jet fuel
   description: >-
     1:1 energy conversion of fossil lightoil@final to jet_fuel@final (42 GJ/t LHV).
+    CO2_aviation uses MESSAGE light fuel oil 0.631 tC/kWyr (IPCC 1996).
   input: {commodity: lightoil, level: final}
   output: {commodity: jet_fuel, level: final}
 
@@ -30,6 +31,7 @@ methanol_to_jet:
     Methanol-to-jet (MtJ). Jet-cut yield 0.20 t jet / t methanol (MtSynfuels /
     Liebner, as in Processes 2022). LHV methanol 19.9 GJ/t, jet 42 GJ/t →
     2.369048 GWa methanol per GWa jet. Diesel/gasoline/LPG coproducts omitted.
+    CO2_aviation = 0.549 tC/kWyr × 2.369048 (MESSAGE methanol factor).
   input: {commodity: methanol, level: final}
   output: {commodity: jet_fuel, level: final}
 
@@ -39,5 +41,7 @@ ethanol_to_jet:
     Ethanol to jet (not the ASTM ATJ family name). 0.60 t hydrocarbons / t
     ethanol, 70% jet slate → 0.42 t jet / t ethanol (ChemSusChem 2018). LHV
     ethanol 26.8 GJ/t, jet 42 GJ/t → 1.519274 GWa ethanol per GWa jet.
+    CO2_aviation = 0: biomass is carbon-neutral in MESSAGE energy accounting
+    (land-use C is in GLOBIOM).
   input: {commodity: ethanol, level: final}
   output: {commodity: jet_fuel, level: final}

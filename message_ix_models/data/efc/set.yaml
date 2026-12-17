@@ -6,7 +6,7 @@
 # - 'add': elements to add.
 #
 # Meta (handled in efc_tech.add_data, not apply_spec 1-D sets):
-# - map_tec_addon / cat_addon: [parent_or_type, member] pairs
+# - map_tec_addon / cat_addon / cat_tec / cat_emission: [parent_or_type, member] pairs
 # - parameter_copy: copy par rows from one technology to another
 
 commodity:
@@ -70,6 +70,18 @@ relation:
   add:
   - green_nh3_cofire
 
+emission:
+  add:
+  - CO2_aviation
+
+type_emission:
+  add:
+  - CO2_aviation
+
+type_tec:
+  add:
+  - aviation
+
 map_tec_addon:
   add:
   - [coal_adv, coal_adv_cfNH3_addon]
@@ -77,6 +89,16 @@ map_tec_addon:
 cat_addon:
   add:
   - [coal_adv_cfNH3_addon, coal_adv_cfNH3]
+
+cat_emission:
+  add:
+  - [CO2_aviation, CO2_aviation]
+
+cat_tec:
+  add:
+  - [aviation, loil_to_jet]
+  - [aviation, methanol_to_jet]
+  - [aviation, ethanol_to_jet]
 
 parameter_copy:
   - parameters: [capacity_factor, technical_lifetime]

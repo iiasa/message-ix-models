@@ -666,6 +666,13 @@ _SHIPPING_IMO_BOUND = 15.0
 _SHIPPING_IMO_YEAR_START = 2070
 _SHIPPING_IMO_YEAR_END = 2110
 
+# CHN aviation CO₂ cap (``CO2_aviation`` / ``aviation``). ~50% of unconstrained
+# 2060 MESSAGE jet (127.4 Mt × 1.332 GWa/Mt × 0.631 tC/kWa ≈ 107 MtC → ~52–54).
+_AVIATION_CO2_BOUND = 52.0
+_AVIATION_CO2_YEAR_START = 2060
+_AVIATION_CO2_YEAR_END = 2110
+_AVIATION_CO2_UNIT = "Mt C/yr"
+
 # R12_GLB CO₂ bound held in ``add_1p5c``, which copies ``bound_emission`` and
 # ``tax_emission`` from the source scenario, the global 1.5 °C scenario
 # ``MESSAGEix-GLOBIOM-GAINS 2.1-BMT-R12 NGFS C2`` / ``o_1p5c_locdr_t3``
@@ -791,10 +798,11 @@ def add_1p5c(
     glb_co2_year: int | None = None,
     glb_co2_value: float | None = None,
 ) -> message_ix.Scenario:
-    """Copy 1p5c emission constraints and cap international shipping CO₂.
+    """Copy 1p5c emission constraints and cap international shipping and CHN aviation CO₂.
 
     Adds ``bound_emission`` and ``tax_emission`` data from the donor scenario,
-    then caps ``R12_GLB`` / ``CO2_shipping_IMO`` / ``bunkers`` at 15 and holds the
+    then caps ``R12_GLB`` / ``CO2_shipping_IMO`` / ``bunkers`` at 15, caps
+    ``R12_CHN`` / ``CO2_aviation`` / ``aviation`` at 52 from 2060, and holds the
     bound ``R12_GLB`` / ``TCE_CO2`` / ``all`` from 2070 at its stored value in
     *glb_co2_year* (default 2060) or at *glb_co2_value* in Mt C/yr. The scenario it
     copies from, the source scenario, is the global 1.5 °C scenario
@@ -896,6 +904,32 @@ def add_1p5c(
         len(years),
         years[0] if years else "?",
         years[-1] if years else "?",
+    )
+
+    av_years = sorted(
+        y
+        for y in map(int, scenario.set("year").tolist())
+        if _AVIATION_CO2_YEAR_START <= y <= _AVIATION_CO2_YEAR_END
+    )
+    with scenario.transact(
+        "Cap R12_CHN CO2_aviation aviation bound_emission"
+    ):
+        df = message_ix.make_df(
+            "bound_emission",
+            node="R12_CHN",
+            type_emission="CO2_aviation",
+            type_tec="aviation",
+            type_year=av_years,
+            value=_AVIATION_CO2_BOUND,
+            unit=_AVIATION_CO2_UNIT,
+        )
+        scenario.add_par("bound_emission", df)
+    log.info(
+        "add_1p5c: set bound_emission R12_CHN/CO2_aviation/aviation=%s for %d year(s) %s–%s",
+        _AVIATION_CO2_BOUND,
+        len(av_years),
+        av_years[0] if av_years else "?",
+        av_years[-1] if av_years else "?",
     )
 
     origin = f"stored {glb_co2_year}" if glb_co2_value is None else "given"

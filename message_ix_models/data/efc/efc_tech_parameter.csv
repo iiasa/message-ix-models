@@ -96,3 +96,6 @@ input,all,all,methanol_to_jet,M1,methanol,final,,,,,2.369048,GWa
 output,all,all,methanol_to_jet,M1,jet_fuel,final,,,,,1,GWa
 input,all,all,ethanol_to_jet,M1,ethanol,final,,,,,1.519274,GWa
 output,all,all,ethanol_to_jet,M1,jet_fuel,final,,,,,1,GWa
+emission_factor,R12_CHN,all,loil_to_jet,M1,,,CO2_aviation,,,,0.631,tC/kWa
+emission_factor,R12_CHN,all,methanol_to_jet,M1,,,CO2_aviation,,,,1.300607,tC/kWa
+emission_factor,R12_CHN,all,ethanol_to_jet,M1,,,CO2_aviation,,,,0,tC/kWa

@@ -50,7 +50,9 @@ _OPTIONAL_DIMS = (
 )
 
 # Top-level set.yaml keys that are not MESSAGE 1-D sets for :func:`make_spec`.
-_META_KEYS = frozenset({"parameter_copy", "map_tec_addon", "cat_addon"})
+_META_KEYS = frozenset(
+    {"parameter_copy", "map_tec_addon", "cat_addon", "cat_emission", "cat_tec"}
+)
 
 
 def _load_set_yaml() -> dict[str, Any]:
@@ -318,6 +320,16 @@ def _register_indexed_sets(
         scenario.add_cat("addon", type_addon, technology)
         log.info("cat_addon: %s → %s", type_addon, technology)
 
+    for pair in sets_cfg.get("cat_emission", {}).get("add", []) or []:
+        type_emission, emission = pair
+        scenario.add_cat("emission", type_emission, emission)
+        log.info("cat_emission: %s → %s", type_emission, emission)
+
+    for pair in sets_cfg.get("cat_tec", {}).get("add", []) or []:
+        type_tec, technology = pair
+        scenario.add_cat("technology", type_tec, technology)
+        log.info("cat_tec: %s → %s", type_tec, technology)
+
 
 def gen_parameter_copies(
     scenario: "message_ix.Scenario",
@@ -396,8 +408,9 @@ def add_data(
 ) -> None:
     """Add parameter rows from the CSV (after Spec set add/remove).
 
-    Also registers indexed addon maps and applies ``parameter_copy`` rules from
-    :file:`set.yaml`. Called from :func:`apply_spec` while checked out.
+    Also registers indexed addon / emission / technology maps and applies
+    ``parameter_copy`` rules from :file:`set.yaml`. Called from :func:`apply_spec`
+    while checked out.
     """
     if dry_run:
         log.info("dry_run: skipping efc_tech add_data")
