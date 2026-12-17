@@ -157,6 +157,28 @@ def _validate_producers(outputs: pd.DataFrame) -> None:
                 raise ValueError(f"Invalid physical producer coefficient: {technology}")
 
 
+def _validate_bypass(inputs: pd.DataFrame, outputs: pd.DataFrame) -> None:
+    """Check the optional merchant pass-through into the byproduct pool.
+
+    origin.py counts its input (reported for mode M1) as the hydrogen it delivers, so
+    it must stay 1:1 from hydrogen@secondary to hydrogen@byproduct in mode M1.
+    """
+    tech = "h2_bypass_byproduct"
+    if not (
+        (inputs["technology"] == tech).any() or (outputs["technology"] == tech).any()
+    ):
+        return
+    for frame, level, label in (
+        (inputs, "secondary", "input"),
+        (outputs, "byproduct", "output"),
+    ):
+        rows = frame[frame["technology"] == tech]
+        pairs = set(zip(rows["commodity"], rows["level"], rows["mode"]))
+        if pairs != {("hydrogen", level, "M1")}:
+            raise ValueError(f"Unexpected {tech} {label}: {sorted(pairs)}")
+        _coefficient(rows, 1.0, f"{tech} {label}")
+
+
 def validate_origin_coefficients(inputs: pd.DataFrame, outputs: pd.DataFrame) -> None:
     """Fail on a physical pool/bridge outside the inspected EFC contract."""
     from .origin import PRODUCER_ROUTES
@@ -213,7 +235,7 @@ def validate_origin_coefficients(inputs: pd.DataFrame, outputs: pd.DataFrame) ->
         expected_out = {"catalytic_reforming_ref"}
         expected_in = {"hydro_cracking_ref"}
         pool_label = "refinery"
-    actual_out = set(captive_out["technology"])
+    actual_out = set(captive_out["technology"]) - {"h2_bypass_byproduct"}
     actual_in = set(captive_in["technology"])
     if actual_out != expected_out or actual_in != expected_in:
         raise ValueError(
@@ -221,6 +243,7 @@ def validate_origin_coefficients(inputs: pd.DataFrame, outputs: pd.DataFrame) ->
             f"out={sorted(actual_out)} (expected {sorted(expected_out)}), "
             f"in={sorted(actual_in)} (expected {sorted(expected_in)})"
         )
+    _validate_bypass(inputs, outputs)
     _coefficient(
         _select(inputs, "LH2_bunker", "lh2", "final"),
         1.3,

@@ -116,6 +116,7 @@ CONSUMER_MAP: dict[str, dict[str, tuple[str, ...]]] = {
             "in|Industry|Refining|hydrotreating_ref|hydrogen|final",
         ),
         "h2_liq": ("in|Industry|Chemicals|h2_liq|hydrogen",),
+        "h2_bypass_byproduct": ("in|h2_bypass_byproduct|hydrogen",),
         "meth_h2": tuple(
             f"in|Industry|Chemicals|meth_h2|{source}_CO2|hydrogen"
             for source in ("BIC", "DAC", "FIC")
@@ -197,6 +198,11 @@ CAPTIVE_CONSUMERS: dict[str, str] = {
     "hydro_cracking_ref": "in|Industry|Refining|hydro_cracking_ref|hydrogen",
     "hydrotreating_ref": "in|Industry|Refining|hydrotreating_ref|hydrogen",
 }
+# Merchant hydrogen passed 1:1 to the byproduct level, where it serves the same
+# refinery consumers as the captive producers. It is merchant use, allocated
+# through CONSUMER_MAP, and the part of byproduct use it covers is taken out of
+# the captive targets so that hydrogen is counted once.
+BYPASS_INPUT: str = "in|h2_bypass_byproduct|hydrogen"
 # Backward-compatible aliases for the legacy single-leaf contract.
 CAPTIVE_PRODUCER: str = CAPTIVE_PRODUCERS["catalytic_reforming_ref"]
 CAPTIVE_CONSUMER: str = CAPTIVE_CONSUMERS["hydro_cracking_ref"]
@@ -311,6 +317,31 @@ def _shares(pool: pd.DataFrame, target: pd.Series, label: str) -> pd.DataFrame:
     return result
 
 
+def _captive_fraction(obs: _Observations, index: pd.Index) -> pd.Series:
+    """Captive share of byproduct-level hydrogen use, captive hydrogen counted first.
+
+    Without the bypass all use is captive (1). With it, the captive share is
+    min(captive output, use) / use: equal to the captive share of supply when the
+    byproduct balance binds, and still defined when a cost-free bypass carries
+    surplus hydrogen into a balance that does not bind.
+    """
+
+    def total(leaves) -> pd.Series:
+        parts = [
+            obs.leaf(leaf, "EJ/yr", required=False, complete=False).reindex(
+                index, fill_value=0.0
+            )
+            for leaf in leaves
+        ]
+        return sum(parts, pd.Series(0.0, index=index))
+
+    captive = total(CAPTIVE_PRODUCERS.values())
+    bypass = total([BYPASS_INPUT])
+    use = total(CAPTIVE_CONSUMERS.values())
+    share = (np.minimum(captive, use) / use.where(use > 0)).fillna(1.0)
+    return share.where(bypass > 0, 1.0)
+
+
 def _observed_targets(obs: _Observations) -> list[tuple[str, str, str, str, pd.Series]]:
     targets: list[tuple[str, str, str, str, pd.Series]] = []
 
@@ -356,6 +387,7 @@ def _observed_targets(obs: _Observations) -> list[tuple[str, str, str, str, pd.S
         )
     for tech, leaf in CAPTIVE_CONSUMERS.items():
         captive = obs.leaf(leaf, "EJ/yr", required=False, complete=False)
+        captive = captive * _captive_fraction(obs, captive.index)
         add("Hydrogen Captive", "Use", tech, "EJ/yr", captive)
     components = []
     for olefin, leaves in HVC_LEAVES.items():
@@ -424,6 +456,9 @@ def origin_estimates(frame: pd.DataFrame) -> pd.DataFrame:
     emit zero routes without claiming a witnessed share. Net routes are signed
     Eroute-Iroute-Broute. Captive hydrogen is allocated 100% to its separate
     producer when available, without requiring production to equal consumption.
+    Merchant hydrogen reaching the byproduct level is a merchant consumer
+    (``h2_bypass_byproduct``); captive use is then the part of byproduct use that
+    captive output covers, counted first.
     World aggregation belongs to the caller after this calculation.
     """
     obs = _Observations(_validate(frame))
