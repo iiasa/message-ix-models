@@ -49,6 +49,7 @@ technology:
   - electr_NH3
   - gas_NH3_ccs
   - con_ar
+  remove:
   - conh_ar
   - conm_ar
   - conE_ar
