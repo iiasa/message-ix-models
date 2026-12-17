@@ -46,7 +46,7 @@ def cli(context, efc_scenario):
     default="mid",
     show_default=True,
     help="Sensitivity cost level for the single 'sensitivity added' step; "
-    "'ssp1' applies SSP1 investment and fixed costs in all regions.",
+    "'ssp1' scales investment and fixed costs to SSP1, in all regions.",
 )
 @click.argument("target_step", metavar="TARGET")
 @click.pass_obj

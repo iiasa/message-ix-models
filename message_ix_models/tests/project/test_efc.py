@@ -1147,9 +1147,11 @@ class CostScenario:
 def test_load_ssp1_cost_ratio(tmp_path) -> None:
     ratio = workflow.load_ssp1_cost_ratio()
 
-    assert ratio["node_loc"].nunique() == 12 and ratio["year"].min() == 2030
+    assert ratio["node_loc"].nunique() == 12
+    years = [2030, 2035, 2040, 2045, 2050, 2055, 2060, 2070, 2080, 2090, 2100, 2110]
+    assert sorted(ratio["year"].unique()) == years
     assert not ratio.duplicated(["node_loc", "technology", "year"]).any()
-    # Not projected by SSP in the cost tool, so they keep their SSP2 costs
+    # Left out on purpose, so they keep their SSP2 costs
     assert not ratio["technology"].isin(["meth_h2", "h2_pyro_elec"]).any()
     chn = ratio[ratio["node_loc"] == "R12_CHN"].set_index(["technology", "year"])
     assert chn.loc[("h2_elec_alk", 2050), "ratio"] == pytest.approx(0.510098)
@@ -1231,12 +1233,29 @@ def test_apply_sensitivity_cost_level(monkeypatch, cost) -> None:
     )
 
     assert called == [cost]
-    assert workflow._with_sens_suffix("chn_baseline_sf", "mid", cost).endswith(
-        f"growth_mid_cost_{cost}"
-    )
+    # A failure while writing the SSP1 costs must leave nothing half-written
+    assert [discard for _, discard in scenario.transactions] == [cost == "ssp1"]
     with pytest.raises(ValueError, match="cost must be one of"):
         workflow.apply_sensitivity(
             SimpleNamespace(),  # type: ignore[arg-type]
             scenario,  # type: ignore[arg-type]
             cost="ssp2",
         )
+
+
+def test_generate_cost_ssp1(nh3_context) -> None:
+    nh3_context.sens_cost = "ssp1"
+    wf = workflow.generate(nh3_context)
+
+    assert wf.graph["sensitivity added"][0].kwargs["cost"] == "ssp1"
+    # Scenarios after the sensitivity step carry the level; those before do not
+    targets = {
+        "sensitivity added": "chn_baseline_growth_mid_cost_ssp1",
+        "baseline_sf added": "chn_baseline_sf_growth_mid_cost_ssp1",
+        "nz2060_sf added": "chn_nz2060_sf_growth_mid_cost_ssp1",
+        "baseline added": "chn_baseline",
+        "nz2060 added": "chn_nz2060",
+    }
+    for step, scenario in targets.items():
+        assert wf.guess_target(step, "scenario")[0]["scenario"] == scenario
+    assert wf.graph["nz2060 added"][2] == "baseline added"
