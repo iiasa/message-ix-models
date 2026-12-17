@@ -42,10 +42,11 @@ def cli(context, efc_scenario):
 @click.option(
     "--cost",
     "sens_cost",
-    type=click.Choice(["hi", "mid", "lo"], case_sensitive=False),
+    type=click.Choice(["hi", "mid", "lo", "ssp1"], case_sensitive=False),
     default="mid",
     show_default=True,
-    help="Sensitivity cost level for the single 'sensitivity added' step.",
+    help="Sensitivity cost level for the single 'sensitivity added' step; "
+    "'ssp1' applies SSP1 investment and fixed costs in all regions.",
 )
 @click.argument("target_step", metavar="TARGET")
 @click.pass_obj

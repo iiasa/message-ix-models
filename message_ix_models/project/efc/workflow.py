@@ -948,7 +948,7 @@ _scen_all = [
 # Sensitivity levels for the single ``sensitivity added`` step (CLI: --growth/--cost).
 # Growth perturbations are stubbed (mid only) until specified.
 _SENS_GROWTH_LEVELS = ("hig", "mid", "lo")
-_SENS_COST_LEVELS = ("hi", "mid", "lo")
+_SENS_COST_LEVELS = ("hi", "mid", "lo", "ssp1")
 _SENS_COST_FACTOR_2060 = {"hi": 1.5, "mid": 1.0, "lo": 0.5}
 _SENS_COST_YEAR_ANCHOR = 2020
 _SENS_COST_YEAR_TARGET = 2060
@@ -1066,6 +1066,74 @@ def apply_cost_sensitivity(
     )
 
 
+#: SSP1/SSP2 ratio of investment and fixed cost, applied by cost level ``ssp1``.
+SSP1_COST_RATIO_FILE = "ssp1_cost_ratio.csv"
+_SSP1_COST_KEYS = ["node_loc", "technology"]
+#: Parameters scaled by cost level ``ssp1``, and the year the ratio is read for.
+_SSP1_COST_PARS = {"inv_cost": "year_vtg", "fix_cost": "year_act"}
+
+
+def load_ssp1_cost_ratio(path: Path | None = None) -> pd.DataFrame:
+    """SSP1/SSP2 cost ratio by ``node_loc``, ``technology`` and ``year``.
+
+    Reads :data:`SSP1_COST_RATIO_FILE` from the EFC project data unless `path` is
+    given; the file header states how the ratios were derived.
+    """
+    path = path or package_data_path("efc", SSP1_COST_RATIO_FILE)
+    wide = pd.read_csv(path, comment="#")
+    missing = [c for c in _SSP1_COST_KEYS if c not in wide.columns]
+    if missing:
+        raise ValueError(f"{path}: missing columns {missing}")
+    if wide.empty or wide.isna().any().any():
+        raise ValueError(f"{path}: empty, or has missing values")
+    if wide.duplicated(_SSP1_COST_KEYS).any():
+        raise ValueError(f"{path}: more than one row for a region and technology")
+    ratio = wide.melt(_SSP1_COST_KEYS, var_name="year", value_name="ratio")
+    if ratio.empty or not ratio["year"].str.fullmatch(r"\d{4}").all():
+        raise ValueError(f"{path}: every other column must be named for a year")
+    ratio["year"] = ratio["year"].astype(int)
+    if not (pd.to_numeric(ratio["ratio"], errors="coerce") > 0).all():
+        raise ValueError(f"{path}: ratios must be positive numbers")
+    return ratio
+
+
+def apply_ssp1_costs(
+    scenario: message_ix.Scenario, *, ratio: pd.DataFrame | None = None
+) -> None:
+    """Scale ``inv_cost`` and ``fix_cost`` from SSP2 to SSP1 values, all regions.
+
+    ``inv_cost`` is multiplied by the ratio of its vintage year and ``fix_cost`` by
+    the ratio of its activity year, in every vintage, which is how the cost tool
+    (:mod:`message_ix_models.tools.costs`) projects the two. Rows of a region,
+    technology or year the file does not list keep their value.
+
+    The scenario must hold SSP2 costs: nothing here can tell a scenario that was
+    scaled before, so the step runs once, on the clone the workflow makes for it.
+    """
+    if ratio is None:
+        ratio = load_ssp1_cost_ratio()
+    techs = sorted(ratio["technology"].unique())
+    for name, year in _SSP1_COST_PARS.items():
+        par = scenario.par(name, filters={"technology": techs})
+        on = [*_SSP1_COST_KEYS, year]
+        scaled = par.astype({year: int}).merge(
+            ratio.rename(columns={"year": year}), on=on, how="inner"
+        )
+        if scaled.empty:
+            raise ValueError(f"cost_ssp1: no {name} row matches {SSP1_COST_RATIO_FILE}")
+        scaled["value"] = pd.to_numeric(scaled["value"]) * scaled["ratio"]
+        if scaled["value"].isna().any():
+            raise ValueError(f"cost_ssp1: {name} has rows without a number")
+        scenario.add_par(name, scaled.drop(columns="ratio"))
+        log.info(
+            "cost_ssp1: scaled %s for %d of %d row(s), %d tech(s)",
+            name,
+            len(scaled),
+            len(par),
+            scaled["technology"].nunique(),
+        )
+
+
 def apply_sensitivity(
     context: Context,
     scenario: message_ix.Scenario,
@@ -1077,6 +1145,11 @@ def apply_sensitivity(
 
     Levels come from keyword args or ``context.sens_growth`` /
     ``context.sens_cost`` (CLI ``--growth`` / ``--cost``).
+
+    Cost levels ``hi`` and ``lo`` scale ``inv_cost`` of the sensitivity technologies
+    in ``R12_CHN`` (:func:`apply_cost_sensitivity`). Cost level ``ssp1`` replaces the
+    SSP2 investment and fixed costs of all technologies in all regions by SSP1 ones
+    (:func:`apply_ssp1_costs`).
     """
     ctx_growth, ctx_cost = _sens_from_context(context)
     growth = (growth or ctx_growth).lower()
@@ -1091,6 +1164,14 @@ def apply_sensitivity(
         raise NotImplementedError(
             f"growth={growth!r} not specified yet; only growth='mid' is prepared"
         )
+
+    if cost == "ssp1":
+        with scenario.transact(
+            f"Sensitivity {_sens_tag(growth, cost)}: SSP1 inv_cost and fix_cost",
+            discard_on_error=True,
+        ):
+            apply_ssp1_costs(scenario)
+        return scenario
 
     with scenario.transact(
         f"Sensitivity {_sens_tag(growth, cost)}: inv_cost R12_CHN"
