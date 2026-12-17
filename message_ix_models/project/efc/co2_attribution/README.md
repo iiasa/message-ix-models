@@ -64,8 +64,8 @@ Under the folder given to `--out`:
 
 | File | Content |
 |---|---|
-| `waterfall_2060.png` | 2060: from the baseline total to the net-zero total, one step per factor, parts stacked inside |
-| `waterfall_2030_to_2060.png` | the same factors, starting from 2030 emissions, with one grey step for what the baseline does by itself |
+| `waterfall_2030_to_2060.png` | from 2030 emissions to net zero in 2060: one grey step for what the baseline already does, then the factors in 2060 |
+| `waterfall_2060.png` | the same factors without the grey step: from the 2060 baseline total to the 2060 net-zero total |
 | `wedges_2030_2060.png` | the factors for every model year, between the two emission paths |
 | `cumulative_2030_2060.png` | CO2 avoided over 2030 to 2060, in Gt |
 | `waterfall_2025_to_2060_over_time.png` | (step 3) from 2025 to net zero in 2060; growth in demand goes up, the factors explain the whole drop |
@@ -102,6 +102,55 @@ All values are Mt CO2 per year unless the file says Gt.
   waste, not a removal.
 - **Gap** must be zero. The scripts stop if the factors do not add up to the
   difference of the two totals.
+
+### What is in "other" (fuel shift)
+
+Every switch to a fuel that is not electricity, hydrogen, ammonia or methanol.
+A switch is valued at what the service emitted per unit on the fuel it left,
+less what it emits on the fuel it moved to, so coal to gas counts as well as
+coal to biomass. Biomass carries no CO2, as in the model's own accounts.
+`results/switch_pairs.csv` lists every switch (label `fuel shift: other`).
+For baseline v15 against net zero v4 (2026-12-14) it is 485 Mt CO2 in 2060:
+
+| Switch | Mt CO2 in 2060 |
+|---|---|
+| Industrial heat, coal to biomass | 219 |
+| Industrial heat, gas and oil products to biomass | 73 |
+| Cement, aluminium and chemicals furnaces, to biomass | 55 |
+| Plastics, gas cracker to ethanol-based ethylene | 87 |
+| Cement furnaces, coal to gas | 45 |
+| Others, each below 5 | 6 |
+
+So it is mostly biomass in industry. A name such as "biomass and other fuels"
+would describe it better; it is set by the labels in `technologies.csv` and
+the part names in `run_attribution.py`.
+
+### What is in "unused output"
+
+Fuel that a technology in China produces and that no technology takes. The
+model allows this: supply only has to be at least as large as demand. Its
+carbon was counted when the crude oil or coal entered China, so it is part of
+China's total although nothing burns it. No user can be charged for it, so it
+has a line of its own. `tables/build_notes.csv` lists the amounts.
+
+| Mt CO2 | 2025 | Baseline 2060 | Net zero 2060 |
+|---|---|---|---|
+| Oil products | 497 | 95 | 21 |
+| Coke | 170 | 120 | 163 |
+
+- **Oil products**: refinery streams left over inside the refinery. In the
+  2025 baseline the refinery makes 694 GWa of products and leaves 202 GWa
+  unused: vacuum gasoil 97, kerosene 43, diesel 22, gasoline 16, naphtha from
+  the crackers 15, light fuel oil 7, atmospheric gasoil 2.
+- **Coke**: the coke oven runs for its gas, which supplies by-product hydrogen
+  to refinery hydrotreating, and the coke itself has no user once the blast
+  furnace is gone.
+
+A positive bar means less of this waste, not a removal of CO2. Both are model
+artefacts rather than results. The choices are to show the line as it is, to
+charge the waste to the users of the same fuel (`--absorb coke`,
+`--absorb "oil products"`, which moves it mainly into "fuel supply"), or to fix
+the scenarios so that the waste does not occur.
 
 ## When a run stops
 
