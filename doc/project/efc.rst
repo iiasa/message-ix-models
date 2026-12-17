@@ -118,3 +118,16 @@ exactly, validates new route totals, and re-reports only the new clone in anothe
 process to check repeatability. Numerical roundoff bounds apply only to new
 arithmetic identities, including gross operands for near-cancelling net trade.
 Customer methodological review remains required before release.
+
+CO2 attribution to five factors
+===============================
+
+:mod:`.project.efc.co2_attribution` splits the difference in China's CO2 between
+two scenarios, or between two years, into energy efficiency, renewable power
+decarbonisation, electrification, non-electric fuel shift and CCS/CDR, and draws
+the waterfall figures. It works from regional dumps of solved scenarios and never
+writes to the platform.
+
+How to run it, what the output files are and which choices are still open:
+``message_ix_models/project/efc/co2_attribution/README.md``. The method:
+``method.md`` in the same folder.
