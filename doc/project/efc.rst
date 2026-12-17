@@ -98,7 +98,10 @@ bunkers. Domestic consuming-technology shares normalize production minus allocat
 exports plus allocated imports on the audited carrier basis; bunkers are not
 subtracted again. Methanol fuel/feedstock production is intentionally pooled.
 Positive use with an unusable or negative route pool fails rather than selecting
-a fallback origin. Unsupported whole leaf-years contribute structural zeros only
+a fallback origin.
+A region missing from a required observation fails from the first model year on;
+in earlier years it counts as a zero, since history exists only where a
+technology ran. Unsupported whole leaf-years contribute structural zeros only
 to arithmetic; observed consumer coordinates are retained.
 
 Captive refinery hydrogen

@@ -1115,7 +1115,9 @@ def run_sectoral_reporting(
     if add_origin_estimates:
         from .origin import origin_estimates
 
-        estimates = origin_estimates(py_df.data)
+        estimates = origin_estimates(
+            py_df.data, first_model_year=get_first_model_year(rep)
+        )
         py_df = pyam.concat([py_df, pyam.IamDataFrame(estimates)])
 
     # Sum regional nodes → R12_GLB only for variables without native GLB rows

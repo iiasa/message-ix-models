@@ -5,8 +5,10 @@ Canonical producer output pools exclude captive hydrogen. Exports and implied
 regional bunkers use local production shares; imports use regional-world production
 shares. Domestic consumers use normalized P - E + I (bunkers are NOT subtracted).
 Unreported whole leaf-years are structural zeros only for globally present leaves;
-internal regional holes in required pool/trade observations are errors. Consumers
-retain their observed coordinates, including sparse historical reporting.
+internal regional holes in required pool/trade observations are errors from the
+first model year on, when it is given; before it a region without history is not an
+error. Consumers retain their observed coordinates, including sparse historical
+reporting.
 """
 
 import numpy as np
@@ -251,8 +253,11 @@ def _validate(frame: pd.DataFrame, estimates_allowed: bool = False) -> pd.DataFr
 
 
 class _Observations:
-    def __init__(self, frame: pd.DataFrame) -> None:
+    def __init__(self, frame: pd.DataFrame, first_model_year: int | None) -> None:
         self.frame = frame
+        # History exists only where a technology ran, so before the first model
+        # year a region without rows in a leaf-year is a zero, not a hole.
+        self.first_model_year = first_model_year
         self.index = pd.MultiIndex.from_frame(
             frame[COORDINATES].drop_duplicates()
         ).sort_values()
@@ -279,7 +284,12 @@ class _Observations:
             for (model, scenario, year), group in rows.groupby(
                 ["model", "scenario", "year"]
             ):
-                if set(group.region) != set(self.regions[model, scenario]):
+                historical = self.first_model_year is not None and (
+                    int(year) < self.first_model_year
+                )
+                if not historical and set(group.region) != set(
+                    self.regions[model, scenario]
+                ):
                     raise ValueError(
                         f"Internal regional hole in {name}, {model}/{scenario}/{year}"
                     )
@@ -289,7 +299,8 @@ class _Observations:
         return values
 
     def pool(self, name: str, unit: str) -> pd.Series:
-        # Only whole unsupported leaf-years become zero; leaf() rejects internal holes.
+        # Only whole unsupported leaf-years become zero; leaf() rejects internal holes
+        # from the first model year on.
         return self.leaf(name, unit).reindex(self.index, fill_value=0.0)
 
 
@@ -410,7 +421,9 @@ def _observed_targets(obs: _Observations) -> list[tuple[str, str, str, str, pd.S
     return targets
 
 
-def origin_targets(frame: pd.DataFrame) -> pd.DataFrame:
+def origin_targets(
+    frame: pd.DataFrame, first_model_year: int | None = None
+) -> pd.DataFrame:
     """Return observed regional target coordinates (no route dimension).
 
     Persisted estimates are ignored, never used to derive targets. Native global
@@ -420,8 +433,9 @@ def origin_targets(frame: pd.DataFrame) -> pd.DataFrame:
     kind Non-Additive/use HVC via MTO: sum of olefin use times regional MTO output
     fraction, NOT the fraction of globally aggregated olefin production.
     Optional wholly unreported consumers are omitted, not zero-manufactured.
+    ``first_model_year`` is as in :func:`origin_estimates`.
     """
-    obs = _Observations(_validate(frame, estimates_allowed=True))
+    obs = _Observations(_validate(frame, estimates_allowed=True), first_model_year)
     chunks = []
     for carrier, kind, use, unit, values in _observed_targets(obs):
         chunk = (
@@ -448,7 +462,9 @@ def origin_targets(frame: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def origin_estimates(frame: pd.DataFrame) -> pd.DataFrame:
+def origin_estimates(
+    frame: pd.DataFrame, first_model_year: int | None = None
+) -> pd.DataFrame:
     """Return NEW annual IAMC rows only; never modify or include input rows.
 
     All routes are emitted, even zero routes, at each observed target coordinate.
@@ -460,8 +476,11 @@ def origin_estimates(frame: pd.DataFrame) -> pd.DataFrame:
     (``h2_bypass_byproduct``); captive use is then the part of byproduct use that
     captive output covers, counted first.
     World aggregation belongs to the caller after this calculation.
+    With ``first_model_year``, a region missing from a required leaf in an earlier
+    year is not an error: producer pools count it as zero, and no trade rows are
+    emitted for it. Without it, or from that year on, it is an error.
     """
-    obs = _Observations(_validate(frame))
+    obs = _Observations(_validate(frame), first_model_year)
     exports, imports, bunkers, domestic = {}, {}, {}, {}
     for carrier, routes in PRODUCER_ROUTES.items():
         unit = POOL_UNITS[carrier]
