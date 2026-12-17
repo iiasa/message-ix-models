@@ -343,7 +343,7 @@ def _waterfall_figure(  # noqa: C901
     crowded = len(labels) > 10
     ax.set_xticks(
         range(len(labels)),
-        [_wrap(lab, 15 if crowded else 16) for lab in labels],
+        [_wrap(lab, 13) for lab in labels],
         fontsize=9 if crowded else 10,
     )
     lo, hi = ax.get_ylim()
