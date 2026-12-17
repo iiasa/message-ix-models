@@ -149,12 +149,30 @@ has a line of its own. `tables/build_notes.csv` lists the amounts.
   to refinery hydrotreating. The coke made alongside has no user, in net zero
   because the blast furnace is gone, and partly in the baseline too.
 
-A positive bar means less of this waste, not a removal of CO2. Both are model
-artefacts rather than results. A likely cause, read from the China dumps and
-not checked on the platform: the refinery output technology `agg_ref` has its
-lower activity bound equal to its upper bound in every year from 2030, with
-the same values in both scenarios, so net zero cannot refine less than the
-baseline. Whether that is intended is a question about the scenarios.
+A positive bar means less of this waste, not a removal of CO2, and not that
+the material found a user. Both are model artefacts rather than results.
+
+Oil products, GWa, from the China dumps:
+
+| | 2025 | Baseline 2060 | Net zero 2060 |
+|---|---|---|---|
+| Refinery output (`agg_ref`) | 307 | 163 | 163 |
+| Light oil and fuel oil taken in China | 693 | 328 | 176 |
+| Exported | 1 | 0 | 19 |
+| Streams left unused inside the refinery | 202 | 39 | 9 |
+
+The unused streams are upstream of `agg_ref` and are mostly a matter of 2025:
+the refinery there leaves unused two thirds of what it delivers. Whether the
+model's 2025 refinery is meant to look like that has not been checked.
+
+Separately, the workflow fixes the activity of `agg_ref` in China to that of
+the solved base scenario (`lock_agg_ref_from_act`, called in
+`build_other_efc_techs` at the step "baseline added"), with lower bound equal
+to upper bound from 2030. Baseline and net zero therefore refine the same
+amount. This does not create unused oil products: the output is taken in every
+case, and net zero imports less and exports a little instead of refining
+less. It may keep the coke oven running, through the refinery's need for
+by-product hydrogen; that link has not been verified here.
 
 `--absorb coke` and `--absorb "oil products"` charge the waste to the other
 outputs of the plants that make it instead of showing the line. **Do not
