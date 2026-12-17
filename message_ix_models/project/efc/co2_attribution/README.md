@@ -149,8 +149,12 @@ has a line of its own. `tables/build_notes.csv` lists the amounts.
 A positive bar means less of this waste, not a removal of CO2. Both are model
 artefacts rather than results. The choices are to show the line as it is, to
 charge the waste to the users of the same fuel (`--absorb coke`,
-`--absorb "oil products"`, which moves it mainly into "fuel supply"), or to fix
-the scenarios so that the waste does not occur.
+`--absorb "oil products"`), or to fix the scenarios so that the waste does not
+occur. With `--absorb` the used fuel carries the carbon of the wasted fuel, so
+the line becomes zero and its amount spreads over the parts that use or
+replace that fuel: fuel supply, electrification, hydrogen, other and trade.
+Both run scripts accept the option. The absorbed results add up exactly but
+have not been checked bar by bar.
 
 ## When a run stops
 
