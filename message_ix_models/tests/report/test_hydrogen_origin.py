@@ -468,3 +468,17 @@ def test_origin_basis_rejects_other_byproduct_producer(coefficients) -> None:
     outputs = pd.concat([outputs, other])
     with pytest.raises(ValueError, match="Unexpected captive byproduct"):
         validate_origin_coefficients(inputs, outputs)
+
+
+def test_historical_regional_hole_is_zero(flows: pd.DataFrame) -> None:
+    producer = PRODUCER_LEAVES["Hydrogen"][0]
+    gap = flows.variable.eq(producer) & flows.region.eq("B") & flows.year.eq(1990)
+    holed = flows.loc[~gap]
+    zeroed = flows.assign(value=flows.value.where(~gap, 0.0))
+    for function in (origin_estimates, origin_targets):
+        expected = function(zeroed, first_model_year=2050)
+        assert_frame_equal(function(holed, first_model_year=2050), expected)
+    # From the first model year on, and without one, the hole stays an error.
+    for first_model_year in (None, 1990):
+        with pytest.raises(ValueError, match="Internal regional hole"):
+            origin_estimates(holed, first_model_year=first_model_year)
