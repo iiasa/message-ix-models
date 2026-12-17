@@ -99,8 +99,10 @@ vars:
     original_unit: GWa
     short: in_hydro_cracking_ref_hydrogen
 
-  # EFC: captive share of hydrotreating (byproduct). Market share is the
-  # `|hydrogen|final` leaf below — do not merge levels into one IAMC name.
+  # EFC: byproduct-level share of hydrotreating. Market share is the
+  # `|hydrogen|final` leaf below — do not merge levels into one IAMC name. In
+  # R12_CHN the byproduct level also carries merchant hydrogen through
+  # h2_bypass_byproduct (in|h2_bypass_byproduct|hydrogen); origin reporting splits it.
   Industry|Refining|hydrotreating_ref|hydrogen:
     filter: {technology: hydrotreating_ref, commodity: hydrogen, level: byproduct, mode: [atm_gasoil, vacuum_gasoil, naphtha, kerosene, diesel, atm_residue, vacuum_residue]}
     original_unit: GWa

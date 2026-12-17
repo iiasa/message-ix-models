@@ -119,3 +119,14 @@ vars:
     original_unit: GWa
     short:
       in_h2_elec_soe_htheat
+
+  # Merchant hydrogen passed to the refinery byproduct level (R12_CHN). Not a
+  # production input and not in in|all|hydrogen: the refinery's byproduct-level
+  # consumption already counts this hydrogen. Origin reporting reads it to split
+  # that consumption into captive and merchant.
+  h2_bypass_byproduct|hydrogen:
+    filter:
+      {technology: h2_bypass_byproduct, mode: M1, commodity: hydrogen, level: secondary}
+    original_unit: GWa
+    short:
+      in_h2_bypass_byproduct_hydrogen
