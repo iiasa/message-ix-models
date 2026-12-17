@@ -95,7 +95,8 @@ All values are Mt CO2 per year unless the file says Gt.
   that end, fuels imported in a different share, carbon leaving in exported
   fuels. It can be several large numbers of opposite sign that cancel.
 - **Unused output** is fuel the model produces that no technology takes (see
-  below). The figures split it into coke and oil products.
+  below). `results/factors.csv` splits it into coke and oil products; the
+  figures show the sum.
 - **Growth in demand** (2025-to-2060 figure only) is the change in each
   service between the two years at 2025 technology. It is a net number:
   buildings, aviation and cars grow, steel and cement fall.

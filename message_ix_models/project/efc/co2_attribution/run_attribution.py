@@ -309,7 +309,13 @@ def _waterfall_figure(  # noqa: C901
                     edgecolor="white",
                     linewidth=0.8,
                 )
-                if (bands and total > 0.02 * start) or (not bands and v > 0.03 * start):
+                # The parts of unused output are in the csv; beside a bar this low
+                # their names would run into the next column.
+                named = factor != "unused output"
+                wide = (bands and total > 0.02 * start) or (
+                    not bands and v > 0.03 * start
+                )
+                if named and wide:
                     inside.append((x, top - v / 2, part, v))
                 top -= v
         else:
