@@ -20,6 +20,8 @@ inv_cost,all,all,hydrotreating_ref,,,,,,,,213.757,USD/GWa
 technical_lifetime,all,all,hydrotreating_ref,,,,,,,,40,y
 input,R12_CHN,all,h2_co_gas,M1,co_gas,final,,,,,1,GWa
 output,R12_CHN,all,h2_co_gas,M1,hydrogen,byproduct,,,,,0.55,GWa
+input,R12_CHN,all,h2_bypass_byproduct,M1,hydrogen,secondary,,,,,1,GWa
+output,R12_CHN,all,h2_bypass_byproduct,M1,hydrogen,byproduct,,,,,1,GWa
 input,R12_CHN,all,coal_adv,M2,coal,secondary,,,,,2.12765957446808,GWa
 output,R12_CHN,all,coal_adv,M2,electr_dummy,secondary,,,,,1,GWa
 var_cost,R12_CHN,all,coal_adv,M2,,,,,,,0,USD/GWa
