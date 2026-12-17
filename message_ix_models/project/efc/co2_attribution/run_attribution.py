@@ -382,19 +382,26 @@ def _waterfall_figure(  # noqa: C901
     lo, hi = ax.get_ylim()
     points_per_unit = ax.get_window_extent().height * 72 / fig.dpi / (hi - lo)
     if bands:
-        # Parts are named beside the bar, as in the Maryland figure: to the left, where a falling  # noqa: E501
-        # waterfall is empty, and moved down where two names would touch.
-        gap, floor = 8 * 1.3 / points_per_unit, {}
+        # Parts are named beside the bar, as in the Maryland figure: to the left,
+        # where a falling waterfall is empty, and moved down where two names would
+        # touch. A bar too short for its names at full size gets smaller type, so
+        # that the names stay beside their own bar.
+        height = {}
+        for x, _, _, v in inside:
+            height[x] = height.get(x, 0.0) + v * points_per_unit
+        count = {x: sum(1 for row in inside if row[0] == x) for x in height}
+        floor = {}
         for x, y, part, v in inside:
+            size = min(8.0, max(5.5, height[x] / count[x] / 1.3))
             y = min(y, floor.get(x, y))
-            floor[x] = y - gap
+            floor[x] = y - size * 1.3 / points_per_unit
             ax.text(
                 x - 0.39,
                 y,
                 f"{part} {format(v, fmt)}",
                 ha="right",
                 va="center",
-                fontsize=8,
+                fontsize=size,
             )
         inside = []
     for x, y, part, v in inside:
