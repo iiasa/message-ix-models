@@ -1138,11 +1138,19 @@ def apply_ssp1_costs(
 
     ``inv_cost`` is multiplied by the ratio of its vintage year and ``fix_cost`` by
     the ratio of its activity year, in every vintage, which is how the cost tool
-    (:mod:`message_ix_models.tools.costs`) projects the two. Rows of a region,
-    technology or year the file does not list keep their value.
+    (:mod:`message_ix_models.tools.costs`) projects the two. Only the technologies
+    in :data:`SSP1_COST_RATIO_FILE` are scaled; rows of a region, technology or year
+    the file does not list keep their value.
 
     The scenario must hold SSP2 costs: nothing here can tell a scenario that was
     scaled before, so the step runs once, on the clone the workflow makes for it.
+
+    Nothing later checks that a ``*_cost_ssp1`` scenario holds these costs. If this
+    step fails, its writes are discarded, but the workflow has already cloned
+    ``chn_baseline_growth_mid_cost_ssp1`` and made it the default, with SSP2 costs.
+    Restart with ``--from "baseline added"``, so the step clones afresh; never with
+    ``--from "sensitivity added"``, which would build the later scenarios on SSP2
+    costs under ``ssp1`` names.
     """
     if ratio is None:
         ratio = load_ssp1_cost_ratio()
@@ -1181,8 +1189,9 @@ def apply_sensitivity(
     ``context.sens_cost`` (CLI ``--growth`` / ``--cost``).
 
     Cost levels ``hi`` and ``lo`` scale ``inv_cost`` of the sensitivity technologies
-    in ``R12_CHN`` (:func:`apply_cost_sensitivity`). Cost level ``ssp1`` replaces the
-    SSP2 investment and fixed costs of all technologies in all regions by SSP1 ones
+    in ``R12_CHN`` (:func:`apply_cost_sensitivity`). Cost level ``ssp1`` scales the
+    SSP2 investment and fixed costs of the technologies in
+    :data:`SSP1_COST_RATIO_FILE` to SSP1 ones, in all regions
     (:func:`apply_ssp1_costs`).
     """
     ctx_growth, ctx_cost = _sens_from_context(context)
