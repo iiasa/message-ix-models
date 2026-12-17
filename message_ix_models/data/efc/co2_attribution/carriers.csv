@@ -1,0 +1,15 @@
+carrier,kind,label,unit,gwa_per_unit,surplus,note
+coal,direct,,EJ,31.7098,line,coal and lignite pool (coal_extr + lignite_extr + coal_imp); content from CO2_Emission of the supply rows
+gas,direct,,EJ,31.7098,line,natural gas incl. LNG and pipeline imports; content from CO2_Emission of the supply rows
+crude oil,direct,,EJ,31.7098,line,crude oil before refining; content from CO2_Emission of oil_extr_* and oil_imp
+biomass,direct,,EJ,31.7098,line,land_use_biomass and biomass_imp; zero content (no CO2_Emission rows)
+electricity,produced,power,EJ,31.7098,line,electr at secondary / final / final_RT
+hydrogen,produced,hydrogen,EJ,31.7098,line,hydrogen at secondary / final / byproduct
+ammonia,produced,ammonia,Mt NH3,0.5898,line,NH3 at secondary_material; energy for co-product splits at LHV 18.6 GJ/t
+methanol fuel,produced,methanol,EJ,31.7098,line,methanol at primary / secondary / final (modes 'fuel')
+methanol feedstock,produced,methanol,EJ,31.7098,line,methanol at primary_material / secondary_material / final_material (modes 'feedstock')
+oil products,produced,other,EJ,31.7098,line,refinery chain and its products; refinery intermediates are oil products
+district heat,produced,other,EJ,31.7098,line,d_heat
+ethanol,produced,other,EJ,31.7098,line,ethanol
+coke,produced,other,EJ,31.7098,line,coke_iron from cokeoven_steel
+coke oven gas,produced,other,EJ,31.7098,line,co_gas from cokeoven_steel
