@@ -450,7 +450,11 @@ def load_electr_nh3_cost(path: Path | None = None) -> pd.DataFrame:
 
 
 def _nh3_state(
-    rows: pd.DataFrame, old: float, new: float | np.ndarray, label: str, rtol: float
+    rows: pd.DataFrame,
+    old: float | np.ndarray,
+    new: float | np.ndarray,
+    label: str,
+    rtol: float,
 ) -> str:
     """``"old"`` if every row holds `old`, ``"new"`` if every row holds `new`.
 
@@ -460,13 +464,15 @@ def _nh3_state(
     if rows.empty:
         raise ValueError(f"{label}: no rows to correct")
     values = pd.to_numeric(rows["value"], errors="coerce").to_numpy(dtype=float)
+    expected_old = np.broadcast_to(np.asarray(old, dtype=float), values.shape)
     expected_new = np.broadcast_to(np.asarray(new, dtype=float), values.shape)
-    for state, expected in (("old", old), ("new", expected_new)):
+    for state, expected in (("old", expected_old), ("new", expected_new)):
         if (np.abs(values - expected) <= rtol * np.abs(expected)).all():
             return state
     raise ValueError(
-        f"{label}: {len(rows)} rows hold neither the value to correct ({old!r}) nor "
-        f"the corrected one; found {sorted(set(values))[:5]}"
+        f"{label}: {len(rows)} rows hold neither the value to correct "
+        f"({sorted(set(expected_old))[:5]}) nor the corrected one; found "
+        f"{sorted(set(values))[:5]}"
     )
 
 
@@ -918,7 +924,18 @@ def add_1p5c(
 def solve(
     context: Context, scenario: message_ix.Scenario, model="MESSAGE"
 ) -> message_ix.Scenario:
-    """Plain solve."""
+    """Plain solve.
+
+    A scenario whose name ends in ``_cost_ssp1`` is refused unless it holds SSP1
+    costs (:func:`ssp1_cost_state`): a failed "sensitivity added" leaves a scenario
+    of that name with SSP2 costs.
+    """
+    if str(scenario.scenario).endswith(f"_cost_{_SSP1_COST_LEVEL}"):
+        if ssp1_cost_state(scenario) != "ssp1":
+            raise ValueError(
+                f"{scenario.scenario}: named for SSP1 costs but holds SSP2 costs; "
+                'run again with --from "baseline added"'
+            )
     solve_options = {
         "advind": 0,
         "lpmethod": 4,
@@ -1068,6 +1085,7 @@ def apply_cost_sensitivity(
 
 #: SSP1/SSP2 ratio of investment and fixed cost, applied by cost level ``ssp1``.
 SSP1_COST_RATIO_FILE = "ssp1_cost_ratio.csv"
+_SSP1_COST_LEVEL = "ssp1"
 _SSP1_COST_KEYS = ["node_loc", "technology"]
 #: Parameters scaled by cost level ``ssp1``, and the year the ratio is read for.
 _SSP1_COST_PARS = {"inv_cost": "year_vtg", "fix_cost": "year_act"}
@@ -1097,6 +1115,39 @@ def load_ssp1_cost_ratio(path: Path | None = None) -> pd.DataFrame:
     return ratio
 
 
+def ssp1_cost_state(
+    scenario: message_ix.Scenario, *, ratio: pd.DataFrame | None = None
+) -> str:
+    """``"ssp2"`` or ``"ssp1"``: which costs `scenario` holds, read from ``electr_NH3``.
+
+    ``electr_NH3`` is the one technology whose SSP2 costs are in the EFC project
+    data (:data:`NH3_ELECTR_COST_FILE`, written by :func:`fix_nh3`), so its rows from
+    2030 tell the two states apart: the file's values, or those times the ratio.
+    :func:`apply_ssp1_costs` writes all technologies in one transaction, so
+    ``electr_NH3`` stands for the rest. A scenario holding anything else, or one
+    state in ``inv_cost`` and the other in ``fix_cost``, raises :class:`ValueError`.
+    """
+    if ratio is None:
+        ratio = load_ssp1_cost_ratio()
+    ssp2 = load_electr_nh3_cost()
+    electr = ratio[ratio["technology"] == NH3_ELECTR]
+    ssp1 = ssp2.merge(electr, on=["node_loc", "year"], how="inner")
+    if ssp1.empty:
+        raise ValueError(f"{SSP1_COST_RATIO_FILE}: no ratio for {NH3_ELECTR}")
+    states = set()
+    for name, year in _SSP1_COST_PARS.items():
+        ssp1[name] = ssp1[name] * ssp1["ratio"]
+        label = f"{name} {NH3_ELECTR}"
+        rows = scenario.par(name, filters={"technology": [NH3_ELECTR]})
+        rows = rows[rows[year].astype(int) >= ssp1["year"].min()]
+        old = _nh3_looked_up(rows, ssp2, year, name, label)
+        new = _nh3_looked_up(rows, ssp1, year, name, label)
+        states.add(_nh3_state(rows, old, new, label, rtol=1e-5))
+    if len(states) != 1:
+        raise ValueError(f"{NH3_ELECTR}: inv_cost and fix_cost are not on the same SSP")
+    return {"old": "ssp2", "new": "ssp1"}[states.pop()]
+
+
 def apply_ssp1_costs(
     scenario: message_ix.Scenario, *, ratio: pd.DataFrame | None = None
 ) -> None:
@@ -1108,18 +1159,20 @@ def apply_ssp1_costs(
     in :data:`SSP1_COST_RATIO_FILE` are scaled; rows of a region, technology or year
     the file does not list keep their value.
 
-    The scenario must hold SSP2 costs: nothing here can tell a scenario that was
-    scaled before, so the step runs once, on the clone the workflow makes for it.
+    The scenario must hold SSP2 costs; one that already holds SSP1 costs is refused
+    and nothing is written (:func:`ssp1_cost_state`).
 
-    Nothing later checks that a ``*_cost_ssp1`` scenario holds these costs. If this
-    step fails, its writes are discarded, but the workflow has already cloned
-    ``chn_baseline_growth_mid_cost_ssp1`` and made it the default, with SSP2 costs.
-    Restart with ``--from "baseline added"``, so the step clones afresh; never with
-    ``--from "sensitivity added"``, which would build the later scenarios on SSP2
-    costs under ``ssp1`` names.
+    If this step fails, its writes are discarded, but the workflow has already
+    cloned ``chn_baseline_growth_mid_cost_ssp1`` and made it the default, with SSP2
+    costs. :func:`solve` refuses a scenario named ``*_cost_ssp1`` that does not hold
+    SSP1 costs, so nothing can be solved on it by mistake. Restart with
+    ``--from "baseline added"``, so the step clones afresh; never with
+    ``--from "sensitivity added"``.
     """
     if ratio is None:
         ratio = load_ssp1_cost_ratio()
+    if ssp1_cost_state(scenario, ratio=ratio) != "ssp2":
+        raise ValueError("cost_ssp1: the scenario already holds SSP1 costs")
     techs = sorted(ratio["technology"].unique())
     for name, year in _SSP1_COST_PARS.items():
         par = scenario.par(name, filters={"technology": techs})
@@ -1174,7 +1227,7 @@ def apply_sensitivity(
             f"growth={growth!r} not specified yet; only growth='mid' is prepared"
         )
 
-    if cost == "ssp1":
+    if cost == _SSP1_COST_LEVEL:
         with scenario.transact(
             f"Sensitivity {_sens_tag(growth, cost)}: SSP1 inv_cost and fix_cost",
             discard_on_error=True,

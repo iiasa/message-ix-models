@@ -1107,18 +1107,38 @@ def test_generate_glb_co2_constants_refused(
 
 
 class CostScenario:
-    """Holds ``inv_cost`` and ``fix_cost``; ``add_par`` replaces matching rows."""
+    """Holds ``inv_cost`` and ``fix_cost``; ``add_par`` replaces matching rows.
 
-    def __init__(self, technologies=("h2_elec_alk", "meth_h2")) -> None:
-        nodes, years = ("R12_CHN", "R12_NAM"), (2025, 2030, 2050)
+    ``electr_NH3`` holds the SSP2 costs of the EFC cost file, as after ``fix_nh3``;
+    the other technologies hold 1000 and 40.
+    """
+
+    NODES = ("R12_CHN", "R12_NAM")
+    YEARS = (2025, 2030, 2050)
+
+    def __init__(
+        self, technologies=("h2_elec_alk", "meth_h2"), name="chn_baseline"
+    ) -> None:
+        self.scenario = name
+        nodes, years = self.NODES, self.YEARS
         inv = [(n, t, v, 1000.0) for n in nodes for t in technologies for v in years]
         fix = [(*row[:3], a, 40.0) for row in inv for a in years if a >= row[2]]
+        file = workflow.load_electr_nh3_cost().set_index(["node_loc", "year"])
+        for n in nodes:
+            for v in years:
+                inv.append((n, "electr_NH3", v, file.loc[(n, v), "inv_cost"]))
+                fix += [
+                    (n, "electr_NH3", v, a, file.loc[(n, a), "fix_cost"])
+                    for a in years
+                    if a >= v
+                ]
         keys = ["node_loc", "technology", "year_vtg"]
         self.frames = {
             "inv_cost": pd.DataFrame(inv, columns=[*keys, "value"]),
             "fix_cost": pd.DataFrame(fix, columns=[*keys, "year_act", "value"]),
         }
         self.transactions: list[tuple[str, bool]] = []
+        self.solved = False
 
     def par(self, name: str, filters: dict[str, list]) -> pd.DataFrame:
         frame = self.frames[name]
@@ -1142,6 +1162,12 @@ class CostScenario:
             frame = frame[frame[column] == wanted]
         (value,) = frame["value"]
         return value
+
+    def solve(self, model, solve_options) -> None:
+        self.solved = True
+
+    def set_as_default(self) -> None:
+        pass
 
 
 def test_load_ssp1_cost_ratio(tmp_path) -> None:
@@ -1179,39 +1205,91 @@ def test_load_ssp1_cost_ratio(tmp_path) -> None:
         workflow.load_ssp1_cost_ratio(tmp_path / "absent.csv")
 
 
+def _chn_ratio(technology: str, year: int) -> float:
+    ratio = workflow.load_ssp1_cost_ratio()
+    where = (ratio["node_loc"] == "R12_CHN") & (ratio["technology"] == technology)
+    (value,) = ratio[where & (ratio["year"] == year)]["ratio"]
+    return value
+
+
 def test_apply_ssp1_costs() -> None:
     scenario = CostScenario()
-    ratio = pd.DataFrame(
-        [("R12_CHN", "h2_elec_alk", 2030, 0.8), ("R12_CHN", "h2_elec_alk", 2050, 0.5)],
-        columns=["node_loc", "technology", "year", "ratio"],
-    )
     before = {name: frame.copy() for name, frame in scenario.frames.items()}
+    r30, r50 = _chn_ratio("h2_elec_alk", 2030), _chn_ratio("h2_elec_alk", 2050)
+    assert r50 < r30 < 1
+    assert workflow.ssp1_cost_state(scenario) == "ssp2"  # type: ignore[arg-type]
 
-    workflow.apply_ssp1_costs(scenario, ratio=ratio)  # type: ignore[arg-type]
+    workflow.apply_ssp1_costs(scenario)  # type: ignore[arg-type]
 
+    assert workflow.ssp1_cost_state(scenario) == "ssp1"  # type: ignore[arg-type]
     alk = dict(node_loc="R12_CHN", technology="h2_elec_alk")
     # inv_cost by vintage; fix_cost by activity year, in old vintages too
-    assert scenario.value("inv_cost", **alk, year_vtg=2050) == pytest.approx(500.0)
+    assert scenario.value("inv_cost", **alk, year_vtg=2050) == pytest.approx(1e3 * r50)
     assert scenario.value("inv_cost", **alk, year_vtg=2025) == 1000.0
     assert scenario.value(
         "fix_cost", **alk, year_vtg=2025, year_act=2050
-    ) == pytest.approx(20.0)
+    ) == pytest.approx(40 * r50)
     assert scenario.value(
         "fix_cost", **alk, year_vtg=2030, year_act=2030
-    ) == pytest.approx(32.0)
+    ) == pytest.approx(40 * r30)
     assert scenario.value("fix_cost", **alk, year_vtg=2025, year_act=2025) == 40.0
-    # Another region, and a technology the file does not list, keep their values
+    # A technology the file does not list, and years before 2030, keep their values
     for name, frame in scenario.frames.items():
-        other = (frame["node_loc"] != "R12_CHN") | (frame["technology"] == "meth_h2")
-        assert frame[other].equals(before[name][other])
+        year = frame["year_vtg" if name == "inv_cost" else "year_act"]
+        kept = (frame["technology"] == "meth_h2") | (year < 2030)
+        assert frame[kept].equals(before[name][kept])
+        assert not frame[~kept]["value"].equals(before[name][~kept]["value"])
         assert len(frame) == len(before[name])
 
-
-def test_apply_ssp1_costs_refused() -> None:
-    scenario = CostScenario(technologies=("meth_h2",))
-
-    with pytest.raises(ValueError, match="no inv_cost row matches"):
+    # A second application would scale the costs twice
+    after = {name: frame.copy() for name, frame in scenario.frames.items()}
+    with pytest.raises(ValueError, match="already holds SSP1 costs"):
         workflow.apply_ssp1_costs(scenario)  # type: ignore[arg-type]
+    assert all(scenario.frames[name].equals(after[name]) for name in after)
+
+
+def test_ssp1_cost_state_refused() -> None:
+    # No electr_NH3 costs to read the state from
+    scenario = CostScenario()
+    for name, frame in scenario.frames.items():
+        scenario.frames[name] = frame[frame["technology"] != "electr_NH3"]
+    with pytest.raises(ValueError, match="no rows"):
+        workflow.apply_ssp1_costs(scenario)  # type: ignore[arg-type]
+
+    # inv_cost on SSP1, fix_cost on SSP2
+    scenario, scaled = CostScenario(), CostScenario()
+    workflow.apply_ssp1_costs(scaled)  # type: ignore[arg-type]
+    scenario.frames["inv_cost"] = scaled.frames["inv_cost"]
+    with pytest.raises(ValueError, match="not on the same SSP"):
+        workflow.ssp1_cost_state(scenario)  # type: ignore[arg-type]
+
+    # Neither the SSP2 nor the SSP1 costs
+    scenario = CostScenario()
+    scenario.frames["inv_cost"]["value"] *= 1.01
+    with pytest.raises(ValueError, match="hold neither"):
+        workflow.ssp1_cost_state(scenario)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "name, scaled, solved",
+    [
+        ("chn_baseline_sf_growth_mid_cost_ssp1", True, True),
+        ("chn_baseline_sf_growth_mid_cost_ssp1", False, False),
+        ("chn_baseline_sf_growth_mid_cost_mid", False, True),
+        ("chn_baseline", False, True),
+    ],
+)
+def test_solve_checks_ssp1_costs(name, scaled, solved) -> None:
+    scenario = CostScenario(name=name)
+    if scaled:
+        workflow.apply_ssp1_costs(scenario)  # type: ignore[arg-type]
+
+    if solved:
+        workflow.solve(SimpleNamespace(), scenario)  # type: ignore[arg-type]
+    else:
+        with pytest.raises(ValueError, match="named for SSP1 costs but holds SSP2"):
+            workflow.solve(SimpleNamespace(), scenario)  # type: ignore[arg-type]
+    assert scenario.solved is solved
 
 
 @pytest.mark.parametrize("cost", ["ssp1", "lo", "mid"])
