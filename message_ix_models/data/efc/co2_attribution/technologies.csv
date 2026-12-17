@@ -119,7 +119,7 @@ ICAe_ffv|IAHe_ptrp,.*,end_use,,passenger cars,ethanol,fuel shift: other,,,,,,
 ICAm_ptrp|IAHm_ptrp,.*,end_use,,passenger cars,methanol fuel,fuel shift: methanol,,,,,,
 HFC_ptrp,.*,end_use,,passenger cars,hydrogen,fuel shift: hydrogen,,,,,,
 PHEV_ptrp,.*,end_use,,passenger cars,@split,,,,,,,plug-in hybrid: divided between the electricity and oil groups by energy input
-.* usage by .*|transport (2w|air|bus|rail|F ROAD|F RAIL) usage,.*,exclude,,,,,,,,,,converts vehicle output into the demanded service at one coefficient; the service is measured at vehicle output
+.* usage by .*|transport (2w|air|bus|rail|F ROAD|F RAIL) usage,.*,exclude,,,,,,,,,,converts vehicle output into the demanded service; its coefficient scales the service (column usage of services.csv)
 ELE_moto,.*,end_use,,passenger two-wheelers,electricity,electrification,,,,,,
 ICE_H_moto,.*,end_use,,passenger two-wheelers,oil products,none,,,,,,
 Trolley_bus|ELC_bus,.*,end_use,,bus,electricity,electrification,,,,,,

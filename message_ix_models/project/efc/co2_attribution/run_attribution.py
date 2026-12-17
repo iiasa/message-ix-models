@@ -60,10 +60,60 @@ PART_ORDER = {
         "methanol",
         "methanol for export",
         "other",
+        "district heat",
         "fuel supply",
     ],
     "ccs/cdr": ["captured", "removed by technology", "land use"],
 }
+
+
+UNUSED_NOTE = "unused output Mt CO2: "
+
+
+def regroup(
+    out: dict[str, pd.DataFrame], notes: pd.DataFrame, baseline: str, policy: str
+) -> None:
+    """Name two things inside the calculator's factors, in place; sums do not change.
+
+    Cleaner district heat leaves the part "fuel supply" and becomes a part of its
+    own: on these scenarios it is the larger share of it. Unused output is split
+    by the carrier that is left over (coke, oil products), from the build notes.
+    """
+    f = out["factors"]
+    extra = []
+    split = out["carrier_split"]
+    heat = split[
+        (split["originating_carrier"] == "district heat")
+        & (split["label"] == "cleaner other")
+    ]
+    for year, value in heat.groupby("year")["value"].sum().items():
+        extra.append((year, "fuel shift", "district heat", value))
+        extra.append((year, "fuel shift", "fuel supply", -value))
+    n = notes[notes["item"].str.startswith(UNUSED_NOTE)]
+    n = n.assign(carrier=n["item"].str[len(UNUSED_NOTE) :])
+    by = n.pivot_table(
+        index=["year", "carrier"], columns="scenario", values="amount", aggfunc="sum"
+    ).reindex(columns=[baseline, policy])
+    parts = (by[baseline].fillna(0.0) - by[policy].fillna(0.0)).rename("value")
+    line = f[f["factor"] == "unused output"].groupby("year")["value"].sum()
+    for year, total in line.items():
+        mine = (
+            parts.xs(year, level="year")
+            if year in parts.index.get_level_values(0)
+            else {}
+        )
+        if abs(sum(mine) - total) > 1e-6 * max(1.0, abs(total)):
+            continue  # with --absorb the notes do not cover the line: leave it whole
+        extra.append((year, "unused output", "unused output", -total))
+        extra += [(year, "unused output", c, v) for c, v in dict(mine).items()]
+    add = pd.DataFrame(extra, columns=["year", "factor", "part", "value"])
+    g = (
+        pd.concat([f, add], ignore_index=True)
+        .groupby(["year", "factor", "part"], as_index=False)["value"]
+        .sum()
+    )
+    whole = (g["factor"] == "unused output") & (g["part"] == "unused output")
+    out["factors"] = g[~(whole & (g["value"].abs() < 1e-9))].reset_index(drop=True)
 
 
 def factor_table(
@@ -265,10 +315,14 @@ def _waterfall_figure(  # noqa: C901
         else:
             ax.bar(x, -total, bottom=level, color=colour, width=0.7)
         share = f"\n{total / reduction:.0%}" if factor in FACTOR_ORDER else ""
+        # A step outside the factors that goes up is an increase: show it with a plus.
+        value = format(total, fmt)
+        if factor not in FACTOR_ORDER and total < 0:
+            value = "+" + format(-total, fmt)
         ax.text(
             x,
             max(level, level - total) + pad,
-            f"{format(total, fmt)}{share}",
+            f"{value}{share}",
             ha="center",
             va="bottom",
             fontsize=10,
@@ -596,6 +650,7 @@ def main(argv: list[str] | None = None) -> int:
     )  # run on what was written, as a reader would
     records = attribution.validate(tables, baseline, policy)
     out = attribution.attribute(tables, baseline, policy)
+    regroup(out, notes, baseline, policy)
     rdir.mkdir(parents=True, exist_ok=True)
     for name, df in out.items():
         df.to_csv(rdir / f"{name}.csv", index=False)

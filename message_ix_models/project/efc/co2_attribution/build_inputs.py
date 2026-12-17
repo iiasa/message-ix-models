@@ -308,6 +308,7 @@ class YearBook:
 
     def __init__(self):
         self.group_inputs = _nested()  # (service, group) -> carrier -> amount
+        self.service_scale = {}  # service -> service per unit of vehicle output
         self.group_delivered = defaultdict(
             float
         )  # (service, group) -> service delivered
@@ -382,6 +383,40 @@ def _service_meta(services: pd.DataFrame) -> dict[str, dict]:
     return {r["service"]: r for r in services.to_dict("records")}
 
 
+def _service_scales(
+    f: pd.DataFrame, services: dict, scenario: str, year: int, notes: list
+) -> dict[str, float]:
+    """Service per unit of vehicle output, for services with usage technologies.
+
+    The transport usage technologies turn vehicle output into passenger-km or
+    tonne-km at a coefficient that differs between years (road freight: 10 in
+    2025, 40 in 2060). Vehicle output alone would then misstate how the service
+    changes between two years.
+    """
+    scales = {}
+    for service, meta in services.items():
+        if not meta.get("usage"):
+            continue
+        rows = f[[bool(re.fullmatch(meta["usage"], t)) for t in f["technology"]]]
+        keys = rows["commodity"] + "@" + rows["level"]
+        taken = rows[
+            (rows["dir"] == "in")
+            & [bool(re.fullmatch(meta["outputs"], k)) for k in keys]
+        ]["flow"].sum()
+        made = rows[rows["dir"] == "out"]["flow"].sum()
+        if taken > 0:
+            scales[service] = made / taken
+            notes.append(
+                {
+                    "scenario": scenario,
+                    "year": year,
+                    "item": f"service per unit of vehicle output: {service}",
+                    "amount": made / taken,
+                }
+            )
+    return scales
+
+
 def build_year(  # noqa: C901
     flows: pd.DataFrame,
     bookings: pd.DataFrame,
@@ -407,6 +442,7 @@ def build_year(  # noqa: C901
         )
     booked = {(r.technology, r.mode): r.mtc for r in b.itertuples(index=False)}
     by_tech = {k: g for k, g in f.groupby(["technology", "mode"])}
+    yb.service_scale = _service_scales(f, services, scenario, year, notes)
 
     # Fossil CO2 stored, credited to the capturing plants pro rata to what they capture.
     capture_out = {"fossil": 0.0, "biogenic": 0.0, "air": 0.0}
@@ -692,6 +728,12 @@ def _book(  # noqa: C901
             if meta["outputs"] == "@input"
             else _sum_matching(raw_out, meta["outputs"])
         )
+        if meta.get("usage"):
+            if service not in yb.service_scale:
+                raise ValueError(
+                    f"{where}: service {service!r} has no active usage technology"
+                )
+            delivered *= yb.service_scale[service]
         g = (service, group)
         yb.group_delivered[g] += delivered
         for c, v in cin.items():
@@ -1074,14 +1116,22 @@ def _tables(  # noqa: C901
             )
 
     # Unused output: removed with everything upstream of it, booked on its own line.
-    safe = np.where(delivered > 0, delivered, 1.0)
+    # Unused output of a produced carrier is domestic production: imports of that
+    # carrier are bought, not wasted, and stay whole. A direct fuel is one pool of
+    # domestic and imported supply, so less use of it removes both in proportion.
+    produced = np.array([carriers[c]["kind"] == "produced" for c in names])
+    made = np.where(produced, delivered - imports, delivered)
+    made = np.where(made > 1e-12 * np.maximum(1.0, delivered), made, delivered)
+    safe = np.where(made > 0, made, 1.0)
     a = z / safe[:, None]
-    d_unit = (direct + import_co2) / safe
-    ci = np.linalg.solve(np.eye(n) - a, d_unit)
-    removed = np.linalg.solve((np.eye(n) - a).T, sink)
-    unused = float(sink @ ci)
-    yb.lines["unused output"] += unused
-    keep = np.where(delivered > 0, 1 - removed / safe, 0.0)
+    carbon = (direct + np.where(produced, 0.0, import_co2)) / safe
+
+    def removal(s: np.ndarray) -> np.ndarray:
+        return np.linalg.solve((np.eye(n) - a).T, s)
+
+    removed = removal(sink)
+    yb.lines["unused output"] += float(removed @ carbon)
+    keep = np.where(made > 0, 1 - removed / safe, 0.0)
     keep[np.abs(keep) < 1e-12] = 0.0
     if (keep < -1e-9).any():
         raise RuntimeError(
@@ -1091,14 +1141,28 @@ def _tables(  # noqa: C901
     for c in names:
         i = index[c]
         if sink[i] > 0:
+            one = np.zeros(n)
+            one[i] = sink[i]
             notes.append(
                 {
                     "scenario": scenario,
                     "year": year,
                     "item": f"unused output Mt CO2: {c}",
-                    "amount": float(sink[i] * ci[i]),
+                    "amount": float(removal(one) @ carbon),
                 }
             )
+    # Transport losses of a direct fuel fall on domestic and imported supply alike:
+    # imports are counted as what arrives, with the same carbon.
+    domestic = defaultdict(float)
+    for r in yb.contents:
+        if r["source"] == "domestic":
+            domestic[r["carrier"]] += r["amount"]
+    arrive = np.ones(n)
+    for c in names:
+        i = index[c]
+        supplied = domestic[c] + imports[i]
+        if not produced[i] and imports[i] > 0 and 0 < delivered[i] < supplied:
+            arrive[i] = delivered[i] / supplied
     el = index.get("electricity")
     s_el = keep[el] if el is not None else 1.0
 
@@ -1110,7 +1174,7 @@ def _tables(  # noqa: C901
         new_delivered = delivered[i] - removed[i] if delivered[i] > 0 else 0.0
         if new_delivered <= 1e-12 * max(1.0, delivered[i]):
             continue
-        imp = imports[i] * k
+        imp = imports[i] * arrive[i] * (1.0 if produced[i] else k)
         rows["carriers"].append(
             {
                 **tag,
@@ -1120,7 +1184,7 @@ def _tables(  # noqa: C901
                 "delivered": new_delivered,
                 "direct_co2": direct[i] * k,
                 "imports": imp,
-                "import_content": import_co2[i] / imports[i]
+                "import_content": import_co2[i] / (imports[i] * arrive[i])
                 if imports[i] > 0
                 else np.nan,
                 "captured_co2": yb.captured.get(c, 0.0) * k,

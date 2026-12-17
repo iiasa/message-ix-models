@@ -608,3 +608,126 @@ def test_build_inputs() -> None:
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _freight(tkm_per_vehicle: float) -> list[dict]:
+    """6 coal extracted and 4 imported lose 10 % on the way to 9 of truck output."""
+    return [
+        tech("coal_extr", {2030: 6.0}, outputs=[("coal", "primary", 1.0)], co2=0.7),
+        tech("coal_imp", {2030: 4.0}, outputs=[("coal", "primary", 1.0)], co2=0.6),
+        tech(
+            "coal_t_d",
+            {2030: 10.0},
+            inputs=[("coal", "primary", 1.0)],
+            outputs=[("coal", "final", 0.9)],
+        ),
+        tech(
+            "truck",
+            {2030: 9.0},
+            inputs=[("coal", "final", 1.0)],
+            outputs=[("veh", "useful", 1.0)],
+        ),
+        tech(
+            "truck usage",
+            {2030: 9.0},
+            inputs=[("veh", "useful", 1.0)],
+            outputs=[("tkm", "useful", tkm_per_vehicle)],
+        ),
+        tech("CO2_TCE", {2030: 6.0 * 0.7 + 4.0 * 0.6}, co2=-1.0),
+    ]
+
+
+def _freight_maps() -> dict[str, pd.DataFrame]:
+    m = maps()
+    cols = list(m["technologies"].columns)
+    rows = [
+        ("coal_extr", ".*", "extract", "coal"),
+        ("coal_imp", ".*", "import", "coal"),
+        ("coal_t_d", ".*", "transfer", "coal"),
+        ("truck", ".*", "end_use", "", "freight", "coal", "none"),
+        ("truck usage", ".*", "exclude"),
+        ("CO2_TCE", ".*", "total"),
+    ]
+    m["technologies"] = pd.DataFrame(
+        [dict(zip(cols, r + ("",) * (len(cols) - len(r)))) for r in rows], columns=cols
+    )
+    m["commodities"] = pd.DataFrame(
+        [
+            ("coal", "primary|final", "coal", "0.031536", ""),
+            ("veh", "useful", "", "", ""),
+            ("tkm", "useful", "", "", ""),
+        ],
+        columns=list(m["commodities"].columns),
+    )
+    m["services"] = pd.DataFrame(
+        [("freight", "transport", "domestic", "", "", "veh@useful", "truck usage")],
+        columns=["service", "sector", "kind", "factor", "serves", "outputs", "usage"],
+    ).assign(unit="tonne-km", note="")
+    return m
+
+
+def test_usage_scale_and_shared_losses(tmp_path) -> None:
+    tables, notes, *_ = run(
+        tmp_path / "u", _freight(10.0), _freight(40.0), m=_freight_maps()
+    )
+    eu = tables["end_use"]
+    got = (
+        row(eu, scenario="base")["service_delivered"],
+        row(eu, scenario="pol")["service_delivered"],
+    )
+    check(
+        "usage: 9 units of truck output are 90 and 360 tonne-km",
+        np.allclose(got, (90.0, 360.0)),
+        str(got),
+    )
+    # Losses shared: 4 imported arrive as 3.6 with the same carbon, so the domestic
+    # unit stays 0.7 / 0.6 times the import content, as at the mine and the border.
+    coal = row(tables["carriers"], scenario="base", carrier="coal")
+    check(
+        "direct fuel imports are counted as what arrives",
+        abs(coal["imports"] - 3.6 * E) < 1e-12
+        and abs(coal["delivered"] - 9.0 * E) < 1e-12,
+        f"{coal['imports']}, {coal['delivered']}",
+    )
+    domestic_unit = coal["direct_co2"] / (coal["delivered"] - coal["imports"])
+    check(
+        "domestic and imported coal lose alike",
+        abs(domestic_unit / coal["import_content"] - 0.7 / 0.6) < 1e-12,
+        f"{domestic_unit / coal['import_content']}",
+    )
+    no_usage = _freight(10.0)
+    no_usage[4]["act"] = {2030: 0.0}
+    raises(
+        "a service with usage technologies that do not run stops the build",
+        lambda: run(tmp_path / "n", no_usage, _freight(40.0), m=_freight_maps()),
+        ValueError,
+        "no active usage technology",
+    )
+
+
+def test_unused_output_leaves_imports_whole(tmp_path) -> None:
+    """Heat: 10 made from coal and 5 imported, 6 used. The 9 unused are domestic."""
+    m = maps()
+    cols = list(m["technologies"].columns)
+    imp = dict(zip(cols, ("heat_imp", ".*", "import", "district heat") + ("",) * 9))
+    m["technologies"] = pd.concat(
+        [m["technologies"], pd.DataFrame([imp])], ignore_index=True
+    )
+    extra = [tech("heat_imp", {2030: 5.0}, outputs=[("d_heat", "final", 1.0)])]
+    tables, notes, *_ = run(
+        tmp_path / "h", system(extra=extra), system(extra=extra), m=m
+    )
+    heat = row(tables["carriers"], scenario="base", carrier="district heat")
+    check(
+        "imports of a produced carrier stay whole: 5 of the 6 delivered",
+        abs(heat["imports"] - 5.0 * E) < 1e-12
+        and abs(heat["delivered"] - 6.0 * E) < 1e-12,
+        f"{heat['imports'] / E}, {heat['delivered'] / E}",
+    )
+    used = row(
+        tables["carrier_inputs"],
+        scenario="base",
+        carrier="district heat",
+        input_carrier="coal",
+    )["amount"]
+    check("one tenth of the heat plant's coal is kept", abs(used - 1.0 * E) < 1e-12)

@@ -37,15 +37,19 @@ def build_pair(
     start: str,
     policy: str,
     absorb: set[str],
-) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
-    """Tables with the start scenario's start year relabelled as the end year, beside the policy scenario."""  # noqa: E501
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame, pd.DataFrame]:
+    """Tables, build notes and carbon contents of the pair.
+
+    The start scenario's start year is written as the end year, so that it sits
+    beside the policy scenario as a baseline would.
+    """
     # `build` wants two scenarios; each side is built against a copy of itself and the copy dropped.  # noqa: E501
-    first, notes_a, _, _ = build_inputs.build(
+    first, notes_a, _, contents_a = build_inputs.build(
         {start: start_dump, f"{start} (copy)": start_dump},
         absorb=absorb,
         years=(start_year,),
     )
-    last, notes_b, _, _ = build_inputs.build(
+    last, notes_b, _, contents_b = build_inputs.build(
         {f"{policy} (copy)": policy_dump, policy: policy_dump},
         absorb=absorb,
         years=(end_year,),
@@ -55,12 +59,18 @@ def build_pair(
         a = first[name][first[name]["scenario"] == start].assign(year=end_year)
         b = last[name][last[name]["scenario"] == policy]
         tables[name] = pd.concat([a, b], ignore_index=True)
-    notes = pd.concat([notes_a, notes_b], ignore_index=True)
+
+    def pair(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
+        a = a[a["scenario"] == start].assign(year=end_year)
+        return pd.concat([a, b[b["scenario"] == policy]], ignore_index=True)
+
+    notes = pair(notes_a, notes_b)
+    contents = pair(contents_a, contents_b)
     relabelled = build_inputs.relabel_gaining_none(tables["end_use"], start, policy)
     notes = pd.concat(
         [notes, pd.DataFrame(relabelled, columns=notes.columns)], ignore_index=True
     )
-    return tables, notes
+    return tables, notes, contents
 
 
 def waterfall(
@@ -112,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--absorb", action="append", default=[])
     args = p.parse_args(argv)
     start, policy = f"China {args.start_year}", args.policy.name
-    tables, notes = build_pair(
+    tables, notes, contents = build_pair(
         args.start,
         args.start_year,
         args.policy,
@@ -125,13 +135,18 @@ def main(argv: list[str] | None = None) -> int:
     build_inputs.write_tables(tables, tdir)
     notes.to_csv(tdir / "build_notes.csv", index=False)
     tables = build_inputs.read_tables(tdir)
-    attribution.validate(tables, start, policy)
+    records = attribution.validate(tables, start, policy)
     out = attribution.attribute(tables, start, policy)
+    ra.regroup(out, notes, start, policy)
     rdir.mkdir(parents=True, exist_ok=True)
     for name, df in out.items():
         df.to_csv(rdir / f"{name}.csv", index=False)
     f = ra.factor_table(out, tables["totals"], start, policy)
     f.to_csv(rdir / "factors_with_shares.csv", index=False)
+    contents.to_csv(tdir / "carbon_contents.csv", index=False)
+    ra.carbon_balance(tables, records, contents).to_csv(
+        rdir / "carbon_balance.csv", index=False
+    )
     (args.out / "README.txt").write_text(
         f"CO2 attribution over time: {args.start.name} in {args.start_year} against {policy} in {args.end_year}, "  # noqa: E501
         f"{args.vintage}.\nBuilt by message_ix_models.project.efc.co2_attribution.run_over_time. In the tables the start "  # noqa: E501

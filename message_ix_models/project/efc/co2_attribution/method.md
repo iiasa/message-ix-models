@@ -215,7 +215,7 @@ policy scenario.
   divides this bar among the carriers.
 - **Switch**: the service moves between groups. Section 6 divides it.
 - **Fuel supply**: the carbon content and upstream emissions of direct fuels
-  change, for example less lignite in the coal pool. Small. The same change
+  change, for example less lignite in the coal pool. The same change
   also reaches users through produced carriers in step 3; section 5 puts both
   under this name.
 - **Capture at the user**: fossil CO2 captured at an industrial plant and
@@ -495,7 +495,7 @@ flows.
 | Energy efficiency improvement | two visible parts. *Less demand*: the demand bars and process CO2, each without its trade part. *Efficiency*: the efficiency bars |
 | Renewable power decarbonisation | power decarbonisation, by category |
 | Electrification | switches labelled electrification |
-| Non-electric fuel shift | switches labelled fuel shift, by carrier; cleaner hydrogen, ammonia and methanol; and, as a visible part "fuel supply", cleaner oil products and heat and the fuel-supply bar, each without its trade part. Cleaner methanol is shown in two parts: "methanol" for what China uses, and "methanol for export" for the methanol that leaves through an export service that exists in the baseline |
+| Non-electric fuel shift | switches labelled fuel shift, by carrier; cleaner hydrogen, ammonia and methanol; and, as visible parts "district heat" (cleaner district heat) and "fuel supply" (cleaner oil products and the fuel-supply bar), each without its trade part. Cleaner methanol is shown in two parts: "methanol" for what China uses, and "methanol for export" for the methanol that leaves through an export service that exists in the baseline |
 | CCS/CDR | three visible parts. *Captured*: process CO2 captured at kilns; capture at industrial users. *Removed by technology*: stored biogenic and air-captured CO2, with all bars of the direct air capture service. *Land use*: land-use carbon |
 
 Shown beside the five factors and not inside them:
@@ -615,7 +615,10 @@ waterfall was computed like Horowitz et al. is an inference.
   of domestic production. That is carbon leakage. It is labelled trade wherever
   the method can see it: the material itself, its process heat and process CO2,
   the import share of fuels, and falling exports. Electricity and other inputs
-  to a route that shrinks are covered through the switch to imports.
+  to a route that shrinks go through the switch to imports, which is valued at
+  policy intensities. Where the policy grid is clean this is almost nothing:
+  the electricity of aluminium that moves abroad is then credited to power
+  decarbonisation, not to trade. The README gives the size.
 - How the 2020 brief was computed could be asked of its authors.
 
 What the model offers, read from dumps of both scenarios for `R12_CHN` taken on
@@ -808,6 +811,14 @@ grouping, and that it is found by trying.
   group, to a carrier route, to a line, or to a list of exclusions with a
   reason. An unmapped active technology stops the run.
 - A flow is the activity of a vintage times the coefficient of that vintage.
+- A transport service is measured in passenger-km or tonne-km: the vehicles'
+  output times what the usage technologies make from one unit of it in that
+  scenario and year. That coefficient differs between years.
+- Transport losses of a direct fuel fall on domestic and imported supply
+  alike: imports are counted as what arrives, with the same carbon.
+- Unused output of a produced carrier is taken from domestic production;
+  imports of that carrier stay whole. A direct fuel is one pool, so less use
+  of it removes domestic and imported supply in proportion.
 - Test 4 of section 14 is run on the real tables, and the tables' total is
   compared per year with the model's `CO2_Emission` plus land use.
 - Each grouping decision that moves more than 50 Mt CO2 in any year is
