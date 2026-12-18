@@ -4,9 +4,21 @@
 h2_co_gas:
   name: Hydrogen production by coke oven gas
   description: >-
-    Main source of byproduct hydrogen in R12_CHN, consumes co_gas at final and produces hydrogen at
-    byproduct level. 
+    Source of byproduct hydrogen in R12_CHN beside catalytic_reforming_ref, consumes co_gas at
+    final and produces hydrogen at byproduct level.
   input: {commodity: co_gas, level: final}
+  output: {commodity: hydrogen, level: byproduct}
+
+h2_bypass_byproduct:
+  name: Merchant hydrogen to the refinery byproduct level
+  description: >-
+    Pass-through in R12_CHN, 1:1 and without cost, from hydrogen@secondary to
+    hydrogen@byproduct. Byproduct hydrogen otherwise comes only from catalytic_reforming_ref
+    and h2_co_gas, and the model kept the coke oven running for its gas after the blast
+    furnace stopped. The coke oven's co_gas output matches bf_steel's co_gas input, so
+    with the bypass, and with h2_co_gas out of the refinery decline floor in the
+    current-policy anchors, h2_co_gas normally stays at zero.
+  input: {commodity: hydrogen, level: secondary}
   output: {commodity: hydrogen, level: byproduct}
 
 coal_adv_cfNH3:

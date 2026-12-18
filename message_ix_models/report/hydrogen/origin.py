@@ -5,8 +5,10 @@ Canonical producer output pools exclude captive hydrogen. Exports and implied
 regional bunkers use local production shares; imports use regional-world production
 shares. Domestic consumers use normalized P - E + I (bunkers are NOT subtracted).
 Unreported whole leaf-years are structural zeros only for globally present leaves;
-internal regional holes in required pool/trade observations are errors. Consumers
-retain their observed coordinates, including sparse historical reporting.
+internal regional holes in required pool/trade observations are errors from the
+first model year on, when it is given; before it a region without history is not an
+error. Consumers retain their observed coordinates, including sparse historical
+reporting.
 """
 
 import numpy as np
@@ -116,6 +118,7 @@ CONSUMER_MAP: dict[str, dict[str, tuple[str, ...]]] = {
             "in|Industry|Refining|hydrotreating_ref|hydrogen|final",
         ),
         "h2_liq": ("in|Industry|Chemicals|h2_liq|hydrogen",),
+        "h2_bypass_byproduct": ("in|h2_bypass_byproduct|hydrogen",),
         "meth_h2": tuple(
             f"in|Industry|Chemicals|meth_h2|{source}_CO2|hydrogen"
             for source in ("BIC", "DAC", "FIC")
@@ -197,6 +200,11 @@ CAPTIVE_CONSUMERS: dict[str, str] = {
     "hydro_cracking_ref": "in|Industry|Refining|hydro_cracking_ref|hydrogen",
     "hydrotreating_ref": "in|Industry|Refining|hydrotreating_ref|hydrogen",
 }
+# Merchant hydrogen passed 1:1 to the byproduct level, where it serves the same
+# refinery consumers as the captive producers. It is merchant use, allocated
+# through CONSUMER_MAP, and the part of byproduct use it covers is taken out of
+# the captive targets so that hydrogen is counted once.
+BYPASS_INPUT: str = "in|h2_bypass_byproduct|hydrogen"
 # Backward-compatible aliases for the legacy single-leaf contract.
 CAPTIVE_PRODUCER: str = CAPTIVE_PRODUCERS["catalytic_reforming_ref"]
 CAPTIVE_CONSUMER: str = CAPTIVE_CONSUMERS["hydro_cracking_ref"]
@@ -245,8 +253,11 @@ def _validate(frame: pd.DataFrame, estimates_allowed: bool = False) -> pd.DataFr
 
 
 class _Observations:
-    def __init__(self, frame: pd.DataFrame) -> None:
+    def __init__(self, frame: pd.DataFrame, first_model_year: int | None) -> None:
         self.frame = frame
+        # History exists only where a technology ran, so before the first model
+        # year a region without rows in a leaf-year is a zero, not a hole.
+        self.first_model_year = first_model_year
         self.index = pd.MultiIndex.from_frame(
             frame[COORDINATES].drop_duplicates()
         ).sort_values()
@@ -273,7 +284,12 @@ class _Observations:
             for (model, scenario, year), group in rows.groupby(
                 ["model", "scenario", "year"]
             ):
-                if set(group.region) != set(self.regions[model, scenario]):
+                historical = self.first_model_year is not None and (
+                    int(year) < self.first_model_year
+                )
+                if not historical and set(group.region) != set(
+                    self.regions[model, scenario]
+                ):
                     raise ValueError(
                         f"Internal regional hole in {name}, {model}/{scenario}/{year}"
                     )
@@ -283,7 +299,8 @@ class _Observations:
         return values
 
     def pool(self, name: str, unit: str) -> pd.Series:
-        # Only whole unsupported leaf-years become zero; leaf() rejects internal holes.
+        # Only whole unsupported leaf-years become zero; leaf() rejects internal holes
+        # from the first model year on.
         return self.leaf(name, unit).reindex(self.index, fill_value=0.0)
 
 
@@ -309,6 +326,31 @@ def _shares(pool: pd.DataFrame, target: pd.Series, label: str) -> pd.DataFrame:
     if not np.isfinite(result.to_numpy()).all():
         raise ValueError(f"Nonfinite allocation: {label}")
     return result
+
+
+def _captive_fraction(obs: _Observations, index: pd.Index) -> pd.Series:
+    """Captive share of byproduct-level hydrogen use, captive hydrogen counted first.
+
+    Without the bypass all use is captive (1). With it, the captive share is
+    min(captive output, use) / use: equal to the captive share of supply when the
+    byproduct balance binds, and still defined when a cost-free bypass carries
+    surplus hydrogen into a balance that does not bind.
+    """
+
+    def total(leaves) -> pd.Series:
+        parts = [
+            obs.leaf(leaf, "EJ/yr", required=False, complete=False).reindex(
+                index, fill_value=0.0
+            )
+            for leaf in leaves
+        ]
+        return sum(parts, pd.Series(0.0, index=index))
+
+    captive = total(CAPTIVE_PRODUCERS.values())
+    bypass = total([BYPASS_INPUT])
+    use = total(CAPTIVE_CONSUMERS.values())
+    share = (np.minimum(captive, use) / use.where(use > 0)).fillna(1.0)
+    return share.where(bypass > 0, 1.0)
 
 
 def _observed_targets(obs: _Observations) -> list[tuple[str, str, str, str, pd.Series]]:
@@ -356,6 +398,7 @@ def _observed_targets(obs: _Observations) -> list[tuple[str, str, str, str, pd.S
         )
     for tech, leaf in CAPTIVE_CONSUMERS.items():
         captive = obs.leaf(leaf, "EJ/yr", required=False, complete=False)
+        captive = captive * _captive_fraction(obs, captive.index)
         add("Hydrogen Captive", "Use", tech, "EJ/yr", captive)
     components = []
     for olefin, leaves in HVC_LEAVES.items():
@@ -378,7 +421,9 @@ def _observed_targets(obs: _Observations) -> list[tuple[str, str, str, str, pd.S
     return targets
 
 
-def origin_targets(frame: pd.DataFrame) -> pd.DataFrame:
+def origin_targets(
+    frame: pd.DataFrame, first_model_year: int | None = None
+) -> pd.DataFrame:
     """Return observed regional target coordinates (no route dimension).
 
     Persisted estimates are ignored, never used to derive targets. Native global
@@ -388,8 +433,9 @@ def origin_targets(frame: pd.DataFrame) -> pd.DataFrame:
     kind Non-Additive/use HVC via MTO: sum of olefin use times regional MTO output
     fraction, NOT the fraction of globally aggregated olefin production.
     Optional wholly unreported consumers are omitted, not zero-manufactured.
+    ``first_model_year`` is as in :func:`origin_estimates`.
     """
-    obs = _Observations(_validate(frame, estimates_allowed=True))
+    obs = _Observations(_validate(frame, estimates_allowed=True), first_model_year)
     chunks = []
     for carrier, kind, use, unit, values in _observed_targets(obs):
         chunk = (
@@ -416,7 +462,9 @@ def origin_targets(frame: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def origin_estimates(frame: pd.DataFrame) -> pd.DataFrame:
+def origin_estimates(
+    frame: pd.DataFrame, first_model_year: int | None = None
+) -> pd.DataFrame:
     """Return NEW annual IAMC rows only; never modify or include input rows.
 
     All routes are emitted, even zero routes, at each observed target coordinate.
@@ -424,9 +472,15 @@ def origin_estimates(frame: pd.DataFrame) -> pd.DataFrame:
     emit zero routes without claiming a witnessed share. Net routes are signed
     Eroute-Iroute-Broute. Captive hydrogen is allocated 100% to its separate
     producer when available, without requiring production to equal consumption.
+    Merchant hydrogen reaching the byproduct level is a merchant consumer
+    (``h2_bypass_byproduct``); captive use is then the part of byproduct use that
+    captive output covers, counted first.
     World aggregation belongs to the caller after this calculation.
+    With ``first_model_year``, a region missing from a required leaf in an earlier
+    year is not an error: producer pools count it as zero, and no trade rows are
+    emitted for it. Without it, or from that year on, it is an error.
     """
-    obs = _Observations(_validate(frame))
+    obs = _Observations(_validate(frame), first_model_year)
     exports, imports, bunkers, domestic = {}, {}, {}, {}
     for carrier, routes in PRODUCER_ROUTES.items():
         unit = POOL_UNITS[carrier]

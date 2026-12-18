@@ -321,7 +321,7 @@ technologies:
       and storage
   h2_co_gas:
     name: Hydrogen production by coke oven gas
-    description: Main source of byproduct hydrogen in R12_CHN, consumes co_gas at final and
+    description: Source of byproduct hydrogen in R12_CHN beside catalytic_reforming_ref, consumes co_gas at final and
       produces hydrogen at byproduct level.
   h2_coal:
     name: h2_coal
