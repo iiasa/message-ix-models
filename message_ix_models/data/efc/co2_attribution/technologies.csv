@@ -5,6 +5,7 @@ coal_imp,.*,import,coal,,,,,,,,,CO2_Emission row is the import content
 coal_bal|coal_t_d,.*,transfer,coal,,,,,,,,,
 gas_extr_[0-9],.*,extract,gas,,,,,,,,,
 gas_imp|LNG_imp,.*,import,gas,,,,,,,,,
+gas_bio,.*,extract,gas,,,,,,,,,biogas enters the gas pool as supply without fossil carbon; its small electricity input is not followed
 gas_bal|gas_t_d|LNG_regas,.*,transfer,gas,,,,,,,,,
 oil_extr_[0-9],.*,extract,crude oil,,,,,,,,,
 oil_imp,.*,import,crude oil,,,,,,,,,
@@ -50,6 +51,7 @@ h2_coal_ccs,.*,convert,hydrogen,,,,cogeneration coal with capture,fossil with ca
 h2_bio|h2_bio_ccs,.*,convert,hydrogen,,,,cogeneration biomass,renewables,,,,
 h2_elec_.*|h2_pyro_elec|h2_co_gas,.*,convert,hydrogen,,,,,,,,,
 h2_t_d,.*,transfer,hydrogen,,,,,,,,,
+h2_bypass_byproduct,.*,transfer,hydrogen,,,,,,,,,merchant hydrogen passed to the refinery's byproduct level
 h2_mix,.*,blend,hydrogen,,,,,,,,,hydrogen blended into gas is counted at the gas users as hydrogen
 # --- ammonia
 (gas|coal|biomass|electr|fueloil|oil)_NH3(_ccs)?,.*,convert,ammonia,,,,,,,,,co-product district heat split by energy content (NH3 at 18.6 GJ/t)
@@ -71,6 +73,7 @@ loil_t_d|foil_t_d,.*,transfer,oil products,,,,,,,,,
 loil_imp|foil_imp,.*,import,oil products,,,,,,,,,
 loil_exp|foil_exp,.*,export,,oil products export,oil products,none,,,,,exported fuels,
 oil_exp,.*,export,,crude oil export,crude oil,none,,,,,exported fuels,
+coal_exp,.*,export,,coal export,coal,none,,,,,exported fuels,
 # --- ethanol
 eth_bio|eth_bio_ccs|liq_bio|liq_bio_ccs,.*,convert,ethanol,,,,cogeneration biomass,renewables,,,,
 eth_bal|eth_t_d,.*,transfer,ethanol,,,,,,,,,

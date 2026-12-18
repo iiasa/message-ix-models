@@ -11,7 +11,7 @@ methanol,primary|secondary|final,methanol fuel,0.031536,GWa
 methanol,primary_material|secondary_material,methanol feedstock,0.031536,GWa (producers are GWa on the material levels)
 methanol,final_material,methanol feedstock,0.0220000,Mt; meth_t_d feedstock takes 0.69761542 GWa per Mt (22.0 GJ/t) without loss; checked by the transfer loss guard
 lightoil|fueloil,secondary|final,oil products,0.031536,GWa
-vacuum_gasoil,final,oil products,0.031536,GWa; refinery gasoil sold to steam crackers
+vacuum_gasoil|naphtha|atm_gasoil,final,oil products,0.031536,GWa; refinery streams sold to steam crackers
 pet_coke,intermediate,oil products,0.031536,GWa; burnt in refinery and petrochemical furnaces
 atm_gasoil|atm_residue|diesel|kerosene|naphtha|vacuum_gasoil|vacuum_residue,pre_intermediate|desulfurized,oil products,0.031536,GWa; refinery intermediate
 naphtha|gasoline|heavy_foil|light_foil|refinery_gas,intermediate,oil products,0.031536,GWa; refinery intermediate
