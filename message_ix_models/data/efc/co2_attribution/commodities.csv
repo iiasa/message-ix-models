@@ -17,6 +17,7 @@ atm_gasoil|atm_residue|diesel|kerosene|naphtha|vacuum_gasoil|vacuum_residue,pre_
 naphtha|gasoline|heavy_foil|light_foil|refinery_gas,intermediate,oil products,0.031536,GWa; refinery intermediate
 d_heat,secondary|final,district heat,0.031536,GWa
 ethanol,primary|secondary|final,ethanol,0.031536,GWa
+jet_fuel,final,jet fuel,0.031536,GWa
 coke_iron,final,coke,0.031536,GWa
 co_gas,final,coke oven gas,0.031536,GWa
 refinery_gas,final,,,steam cracker byproduct that no technology takes; stays with the cracker route

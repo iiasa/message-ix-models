@@ -11,5 +11,6 @@ methanol feedstock,produced,methanol,EJ,31.7098,line,methanol at primary_materia
 oil products,produced,other,EJ,31.7098,line,refinery chain and its products; refinery intermediates are oil products
 district heat,produced,other,EJ,31.7098,line,d_heat
 ethanol,produced,other,EJ,31.7098,line,ethanol
+jet fuel,produced,other,EJ,31.7098,line,aviation fuel blended from oil products and alcohol-to-jet fuels (from 2026-12-17)
 coke,produced,other,EJ,31.7098,line,coke_iron from cokeoven_steel
 coke oven gas,produced,other,EJ,31.7098,line,co_gas from cokeoven_steel
