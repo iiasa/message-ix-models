@@ -53,6 +53,10 @@ SHORT_NAME_RE = re.compile(
 )
 
 TAB2_SSP_SLOTS = ["SSP2", "SSP1"]
+# Short name of the run that fills the SSP1 slot: the workflow's cost level "ssp1"
+# (mix-models efc run --cost ssp1), i.e. the file
+# ...nz2060_sf_growth_mid_cost_ssp1_generic_flows.xlsx
+TAB2_SSP1_SHORT = "growth_mid_cost_ssp1"
 TAB2_COST_COLS = ["cost_hi", "cost_mid", "cost_lo"]
 TAB2_GROWTH_ROWS = ["growth_hi", "growth_mid", "growth_lo"]
 TAB2_SENS_SLOTS = [
@@ -2497,6 +2501,16 @@ def main() -> None:
     print(f"Loading SSP2 inv_cost from {baseline_path.name}")
     tab2_sectors = load_inv_cost_by_sector(baseline_path, tab2_sectors_def)
     tab2_by_plan: dict[str, list] = {"SSP2": tab2_sectors}
+    ssp1_item = next((s for s in pool if s.get("short") == TAB2_SSP1_SHORT), None)
+    ssp1_path = CHECK_DIR / ssp1_item["file"] if ssp1_item else None
+    if ssp1_path is not None and ssp1_path.exists():
+        print(f"Loading SSP1 inv_cost from {ssp1_path.name}")
+        tab2_by_plan["SSP1"] = load_inv_cost_by_sector(ssp1_path, tab2_sectors_def)
+    else:
+        print(
+            "  SSP1 slot stays empty: no "
+            f"*nz2060_sf_{TAB2_SSP1_SHORT}_generic_flows.xlsx"
+        )
 
     # Tab3 usage stacks from oct run (+ growth×cost sensitivity files when present)
     oct_item = next(
