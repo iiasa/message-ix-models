@@ -1104,3 +1104,97 @@ def test_generate_glb_co2_constants_refused(
 
     with pytest.raises(error, match=match):
         workflow.generate(nh3_context)
+
+
+class FreightScenario(Nh3Scenario):
+    """Holds what ``relax_road_freight_decline`` reads."""
+
+    YEARS = (2025, 2030, 2060)
+    # technology, growth_activity_lo, makes road freight vehicle output
+    TECHS = (
+        ("FR_ICH", -0.0371, True),
+        ("f road gas ic", -0.0192, True),
+        ("f road electr", 0.0, True),
+        ("f road fast", -0.25, True),
+        ("coal_ppl", -0.05, False),
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.frames = {
+            "output": pd.DataFrame(
+                [
+                    dict(
+                        node_loc=n,
+                        technology=t,
+                        year_act=y,
+                        commodity=workflow.ROAD_FREIGHT_VEHICLE if road else "electr",
+                        value=1.0,
+                    )
+                    for t, _, road in self.TECHS
+                    for n in self.REGIONS
+                    for y in self.YEARS
+                ]
+            ),
+            "growth_activity_lo": pd.DataFrame(
+                [
+                    dict(node_loc=n, technology=t, year_act=y, time="year", value=v)
+                    for t, v, _ in self.TECHS
+                    for n in self.REGIONS
+                    for y in self.YEARS
+                ]
+            ),
+        }
+
+
+def test_relax_road_freight_decline() -> None:
+    scenario = FreightScenario()
+    before = scenario.frames["growth_activity_lo"].copy()
+
+    workflow.relax_road_freight_decline(scenario)
+
+    after = scenario.frames["growth_activity_lo"]
+    new = workflow.ROAD_FREIGHT_DECLINE
+    loosened = after.technology.isin(["FR_ICH", "f road gas ic", "f road electr"])
+    late = after.year_act >= workflow.ROAD_FREIGHT_DECLINE_FROM
+    assert (after.loc[loosened & late, "value"] == new).all()
+    # Earlier years, a limit already looser, and other technologies stay.
+    pd.testing.assert_frame_equal(after[~(loosened & late)], before[~(loosened & late)])
+    assert len(scenario.transactions) == 1
+    ((name, written),) = scenario.written
+    assert name == "growth_activity_lo" and len(written) == 3 * 2 * 2
+
+    # A second call finds nothing tighter and writes nothing.
+    workflow.relax_road_freight_decline(scenario)
+    assert len(scenario.transactions) == 1
+
+
+@pytest.mark.parametrize(
+    "drop, match",
+    [
+        ("output", "no technology with output"),
+        ("growth_activity_lo", "no growth_activity_lo"),
+    ],
+)
+def test_relax_road_freight_decline_refused(drop, match) -> None:
+    scenario = FreightScenario()
+    scenario.frames[drop] = scenario.frames[drop].iloc[0:0]
+
+    with pytest.raises(ValueError, match=match):
+        workflow.relax_road_freight_decline(scenario)
+    assert scenario.transactions == [] and scenario.written == []
+
+
+def test_build_other_efc_techs_relaxes_freight(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(
+        workflow, "lock_agg_ref_from_act", lambda s, **k: calls.append("lock")
+    )
+    monkeypatch.setattr(workflow, "build_efc_tech", lambda c, s: calls.append("build"))
+    monkeypatch.setattr(
+        workflow, "relax_road_freight_decline", lambda s: calls.append("freight")
+    )
+    scenario = SimpleNamespace(set_as_default=lambda: calls.append("default"))
+
+    assert workflow.build_other_efc_techs(None, scenario) is scenario
+    assert calls == ["lock", "build", "freight", "default"]

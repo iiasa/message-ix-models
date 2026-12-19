@@ -4,6 +4,7 @@ What's new
 Next release
 ============
 
+- Loosen ``growth_activity_lo`` of road freight vehicles in ``project.efc.workflow.build_other_efc_techs`` (:pull:`593`).
 - Hold the R12_GLB CO2 bound from 2070 in ``project.efc.workflow.add_1p5c`` (:pull:`585`).
 - Downscale light-oil bunker fuel to regions in :func:`.project.efc.generic_report.append_regional_shipping` (:pull:`586`).
 - Add IAMC code list :class:`~.iamc.structure.CL_SCENARIO_DIAGNOSTIC` (:pull:`501`).

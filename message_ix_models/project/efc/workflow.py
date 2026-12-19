@@ -646,15 +646,65 @@ def fix_shipping_biomass(
     return scenario
 
 
+# Road freight vehicles may shed activity this fast per year from
+# ROAD_FREIGHT_DECLINE_FROM. The current-policy anchors raise the load of
+# ``transport F ROAD usage`` from 10 to 25 (2030), 35 (2035) and 40 (2060) in every
+# region, so the vehicle activity that meets demand falls by 13 to 17 % per year
+# from 2025 to 2030. The transport build lets the vehicles decline by 1.9 or 3.7 %
+# per year only; held at that, they deliver up to 2.4 times the freight demanded
+# until about 2050 and burn the fuel for it.
+ROAD_FREIGHT_VEHICLE = "transport F ROAD vehicle"
+ROAD_FREIGHT_DECLINE = -0.10
+ROAD_FREIGHT_DECLINE_FROM = 2030
+
+
+def relax_road_freight_decline(scenario: message_ix.Scenario) -> None:
+    """Loosen ``growth_activity_lo`` of road freight to :data:`ROAD_FREIGHT_DECLINE`.
+
+    The vehicles are the technologies with output :data:`ROAD_FREIGHT_VEHICLE`. Only
+    rows from :data:`ROAD_FREIGHT_DECLINE_FROM` that hold a tighter limit are
+    written; no row is added where the build set none. Nothing to loosen on a
+    scenario that has such vehicles raises :class:`ValueError`, since it means the
+    transport build has changed.
+    """
+    made = scenario.par("output", filters={"commodity": [ROAD_FREIGHT_VEHICLE]})
+    vehicles = sorted(set(made["technology"]))
+    if not vehicles:
+        raise ValueError(f"no technology with output {ROAD_FREIGHT_VEHICLE!r}")
+    rows = scenario.par("growth_activity_lo", filters={"technology": vehicles})
+    rows = rows[rows["year_act"] >= ROAD_FREIGHT_DECLINE_FROM]
+    if rows.empty:
+        raise ValueError(f"no growth_activity_lo on {vehicles}")
+    tighter = rows[rows["value"] > ROAD_FREIGHT_DECLINE]
+    if tighter.empty:
+        log.info("road freight decline limits: none tighter, nothing written")
+        return
+    with scenario.transact(
+        f"Loosen road freight growth_activity_lo to {ROAD_FREIGHT_DECLINE}",
+        discard_on_error=True,
+    ):
+        scenario.add_par(
+            "growth_activity_lo", tighter.assign(value=ROAD_FREIGHT_DECLINE)
+        )
+    log.info(
+        "road freight decline limits: %d rows of %d technologies to %g",
+        len(tighter),
+        tighter["technology"].nunique(),
+        ROAD_FREIGHT_DECLINE,
+    )
+
+
 def build_other_efc_techs(
     context: Context, scenario: message_ix.Scenario
 ) -> message_ix.Scenario:
     """Run :mod:`.efc_tech` build.
 
-    Lock ``agg_ref`` activity to solved ACT in all regions.
+    Lock ``agg_ref`` activity to solved ACT in all regions, and loosen the decline
+    limits of road freight vehicles (:func:`relax_road_freight_decline`).
     """
     lock_agg_ref_from_act(scenario, node_loc="R12_CHN")
     build_efc_tech(context, scenario)
+    relax_road_freight_decline(scenario)
 
     scenario.set_as_default()
 
