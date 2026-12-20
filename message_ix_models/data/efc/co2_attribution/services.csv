@@ -1,0 +1,39 @@
+service,sector,kind,factor,serves,outputs,usage,unit,note
+industrial heat,industry,domestic,,,i_therm@useful,,GWa useful,
+industrial specific uses,industry,domestic,,,i_spec@useful,,GWa useful,
+buildings heat,buildings,domestic,,,rc_therm@useful,,GWa useful,
+buildings specific uses,buildings,domestic,,,rc_spec@useful,,GWa useful,
+non-commercial biomass,buildings,domestic,,,non-comm@useful,,GWa useful,
+passenger cars,transport,domestic,,,transport vehicle (?!2w|bus|rail|air).*@useful,.* usage by .*,passenger-km,"vehicle output times the passenger-km per vehicle unit of the usage technologies in that year (1.7361 in 2025, 1.6389 in 2060)"
+passenger two-wheelers,transport,domestic,,,transport vehicle 2w@useful,transport 2w usage,passenger-km,
+bus,transport,domestic,,,transport vehicle bus@useful,transport bus usage,passenger-km,
+passenger rail,transport,domestic,,,transport vehicle rail@useful,transport rail usage,passenger-km,
+aviation,transport,domestic,,,transport vehicle air@useful,transport air usage,passenger-km,
+freight road,transport,domestic,,,transport F ROAD vehicle@useful,transport F ROAD usage,tonne-km,"vehicle output times the tonne-km per vehicle unit of the usage technology in that year (10 in 2025, 25 in 2030, 40 in 2060); vehicle output exceeds demand in 2030 in both scenarios (free disposal)"
+freight rail,transport,domestic,,,transport F RAIL vehicle@useful,transport F RAIL usage,tonne-km,
+other transport,transport,domestic,,,@input,,EJ input,transport other lightoil / fueloil have no output: measured by fuel input
+other electricity uses,other,domestic,,,@input,,EJ input,electricity of non-CO2 abatement technologies: measured by input
+process heat cement,industry,domestic,,cement,ht_heat@useful_cement,,GWa heat,
+process heat aluminium,industry,domestic,,aluminium,(ht|lt)_heat@useful_aluminum,,GWa heat,
+process heat chemicals,industry,domestic,,plastics,ht_heat@useful_petro,,GWa heat,
+process heat refining,industry,domestic,,,ht_heat@secondary,,GWa heat,heat recovered by meth_h2 and taken by h2_elec_soe (both at most 3 GWa) are left out
+steel,industry,domestic,,,@material,,Mt,
+cement,industry,domestic,,,@material,,Mt,
+aluminium,industry,domestic,,,@material,,Mt,
+plastics,industry,domestic,,,@material,,Mt HVC,
+nitrogen fertiliser,industry,domestic,,,@material,,Mt N,
+ammonia feedstock,industry,domestic,,,@material,,Mt NH3,NH3 demand at final_material (residual_NH3)
+methanol chemicals,industry,domestic,,,@material,,Mt methanol,methanol demand (meth_ind_fs)
+formaldehyde,industry,domestic,,,@material,,Mt,formaldehyde demand (CH2O_synth)
+steel export,trade,export,,steel,@material,,Mt,
+aluminium export,trade,export,,aluminium,@material,,Mt,
+fertiliser export,trade,export,,nitrogen fertiliser,@material,,Mt N,
+ammonia export,trade,export,,,NH3@export,,Mt NH3,
+methanol export,trade,export,,,methanol@export|methanol@export_fs,,GWa,
+oil products export,trade,export,,,lightoil@export|fueloil@export,,GWa,
+crude oil export,trade,export,,,crudeoil@export,,GWa,
+coal export,trade,export,,,coal@export,,GWa,
+electricity export,trade,export,,,electr_asia@export,,GWa,
+ethanol export,trade,export,,,ethanol@export,,GWa,
+biomass export,trade,export,,,biomass@export,,GWa,
+direct air capture,removals,domestic,removed by technology,,dac_co2@secondary,,Mt C captured,

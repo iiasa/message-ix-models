@@ -1,0 +1,208 @@
+technology,mode,role,carrier,service,group,label,source,category,process,serves,line,note
+# --- direct fuels: supply, imports, transport between levels
+coal_extr|lignite_extr,.*,extract,coal,,,,,,,,,CO2_Emission row of the extraction is the carbon of domestic supply
+coal_imp,.*,import,coal,,,,,,,,,CO2_Emission row is the import content
+coal_bal|coal_t_d,.*,transfer,coal,,,,,,,,,
+gas_extr_[0-9],.*,extract,gas,,,,,,,,,
+gas_imp|LNG_imp,.*,import,gas,,,,,,,,,
+gas_bio,.*,extract,gas,,,,,,,,,biogas enters the gas pool as supply without fossil carbon; its small electricity input is not followed
+gas_bal|gas_t_d|LNG_regas,.*,transfer,gas,,,,,,,,,
+oil_extr_[0-9],.*,extract,crude oil,,,,,,,,,
+oil_imp,.*,import,crude oil,,,,,,,,,
+oil_bal,.*,transfer,crude oil,,,,,,,,,
+land_use_biomass,.*,extract,biomass,,,,,,,,,no CO2_Emission row: biomass carries no carbon charge
+biomass_imp,.*,import,biomass,,,,,,,,,
+biomass_t_d,.*,transfer,biomass,,,,,,,,,
+biomass_exp,.*,export,,biomass export,biomass,none,,,,,,
+DUMMY_coal_supply|DUMMY_gas_supply,.*,exclude,,,,,,,,,,supplies the dummy_emission duplicate of steel fuel inputs; no carbon
+DUMMY_ore_supply|DUMMY_bauxite_supply|DUMMY_limestone_supply_cement,.*,exclude,,,,,,,,,,material input supply without carbon
+DUMMY_limestone_supply_steel,.*,process,,,,,,,limestone in steel,steel,,process CO2 of limestone used in sinter and EAF
+# --- electricity
+coal_ppl|coal_ppl_u,.*,power,,,,,coal,unabated fossil,,,,
+coal_adv,M1,power,,,,,coal,unabated fossil,,,,
+coal_adv,M2,power,,,,,coal with ammonia co-firing,unabated fossil,,,,M2 burns coal into electr_dummy (dumped); coal_adv_cfNH3 makes the electricity from NH3 and returns coal: one source
+coal_adv_cfNH3,.*,power,,,,,coal with ammonia co-firing,unabated fossil,,,,
+coal_adv_ccs|igcc_ccs,.*,power,,,,,coal with capture,fossil with capture,,,,
+gas_cc|gas_ct|gas_ppl,.*,power,,,,,gas,unabated fossil,,,,
+gas_cc_ccs,.*,power,,,,,gas with capture,fossil with capture,,,,
+foil_ppl|loil_ppl|loil_cc,.*,power,,,,,oil,unabated fossil,,,,
+bio_ppl|bio_istig,.*,power,,,,,biomass,renewables,,,,
+bio_istig_ccs|bio_ppl_co2scr,.*,power,,,,,biomass with capture,renewables,,,,biogenic capture goes to the stored biogenic line
+nuc_hc|nuc_lc|nuc_fbr,.*,power,,,,,nuclear,nuclear,,,,
+hydro_hc|hydro_lc,.*,power,,,,,hydro,renewables,,,,
+wind_res.*|wind_ref.*,.*,power,,,,,wind,renewables,,,,
+solar_res.*|csp_.*,.*,power,,,,,solar,renewables,,,,includes rooftop (electr at final_RT)
+geo_ppl,.*,power,,,,,geothermal,renewables,,,,
+c_ppl_co2scr,.*,power,,,,,coal,unabated fossil,,,,capture retrofit on coal plants: its capture lowers the coal source (within-source term)
+g_ppl_co2scr,.*,power,,,,,gas,unabated fossil,,,,capture retrofit on gas plants
+stor_ppl|solar_curtailment[0-9]|wind_curtailment[0-9],.*,own_use,electricity,,,,,,,,,storage and curtailment take electricity and return none: losses and storage
+elec_t_d,.*,transfer,electricity,,,,,,,,,
+elec_imp_.*,.*,import,electricity,,,,,,,,,
+elec_exp_.*,.*,export,electricity,electricity export,electricity,none,,,,,,
+solar_cv[0-9]|wind_cv[0-9],.*,exclude,,,,,,,,,,capacity-value bookkeeping without flows
+# --- district heat
+coal_hpl|gas_hpl|foil_hpl|bio_hpl|geo_hpl|po_turbine,.*,convert,district heat,,,,,,,,,
+heat_t_d,.*,transfer,district heat,,,,,,,,,
+# --- hydrogen
+h2_smr,.*,convert,hydrogen,,,,cogeneration gas,unabated fossil,,,,
+h2_smr_ccs,.*,convert,hydrogen,,,,cogeneration gas with capture,fossil with capture,,,,
+h2_coal,.*,convert,hydrogen,,,,cogeneration coal,unabated fossil,,,,
+h2_coal_ccs,.*,convert,hydrogen,,,,cogeneration coal with capture,fossil with capture,,,,
+h2_bio|h2_bio_ccs,.*,convert,hydrogen,,,,cogeneration biomass,renewables,,,,
+h2_elec_.*|h2_pyro_elec|h2_co_gas,.*,convert,hydrogen,,,,,,,,,
+h2_t_d,.*,transfer,hydrogen,,,,,,,,,
+h2_bypass_byproduct,.*,transfer,hydrogen,,,,,,,,,merchant hydrogen passed to the refinery's byproduct level
+h2_mix,.*,blend,hydrogen,,,,,,,,,hydrogen blended into gas is counted at the gas users as hydrogen
+# --- ammonia
+(gas|coal|biomass|electr|fueloil|oil)_NH3(_ccs)?,.*,convert,ammonia,,,,,,,,,co-product district heat split by energy content (NH3 at 18.6 GJ/t)
+# --- methanol
+meth_coal,.*,convert,,,,,cogeneration coal,unabated fossil,,,,carrier (fuel or feedstock pool) from the output level
+meth_coal_ccs,.*,convert,,,,,cogeneration coal with capture,fossil with capture,,,,
+meth_bio|meth_bio_ccs,.*,convert,,,,,cogeneration biomass,renewables,,,,
+meth_ng|meth_ng_ccs|meth_h2,.*,convert,,,,,,,,,,
+meth_bal|meth_t_d,.*,transfer,,,,,,,,,,
+meth_imp,.*,import,,,,,,,,,,
+meth_exp,.*,export,,methanol export,@carrier,none,,,,,exported fuels,
+meth_ind_fs,.*,material,,methanol chemicals,methanol,none,,,,,products,CO2_Emission row is the carbon kept in chemicals
+CH2O_synth,.*,material,,formaldehyde,methanol,none,,,,,,formaldehyde demand (scenarios from 2026-12); no CO2_Emission row so its carbon counts as emitted
+# --- oil products
+atm_distillation_ref|vacuum_distillation_ref|hydrotreating_ref|catalytic_cracking_ref|catalytic_reforming_ref|visbreaker_ref|coking_ref|hydro_cracking_ref|agg_ref|feedstock_t/d,.*,convert,oil products,,,,,,,,,refinery chain; heat from refinery furnaces is the service process heat refining
+syn_liq,.*,convert,oil products,,,,cogeneration coal,unabated fossil,,,,
+syn_liq_ccs,.*,convert,oil products,,,,cogeneration coal with capture,fossil with capture,,,,
+loil_t_d|foil_t_d,.*,transfer,oil products,,,,,,,,,
+loil_imp|foil_imp,.*,import,oil products,,,,,,,,,
+loil_exp|foil_exp,.*,export,,oil products export,oil products,none,,,,,exported fuels,
+oil_exp,.*,export,,crude oil export,crude oil,none,,,,,exported fuels,
+coal_exp,.*,export,,coal export,coal,none,,,,,exported fuels,
+# --- ethanol
+eth_bio|eth_bio_ccs|liq_bio|liq_bio_ccs,.*,convert,ethanol,,,,cogeneration biomass,renewables,,,,
+eth_bal|eth_t_d,.*,transfer,ethanol,,,,,,,,,
+eth_imp,.*,import,ethanol,,,,,,,,,
+eth_exp,.*,export,,ethanol export,ethanol,none,,,,,,
+# --- coke oven
+cokeoven_steel,.*,convert,,,,,,,,,,outputs coke and coke oven gas; inputs split by energy content
+# --- captured carbon
+co2_trans1|co2_trans2,.*,co2_transport,,,,,,,,,,
+co2_stor,.*,co2_storage,,,,,,,,,,M1 fossil (credited to the capturing plants pro rata) / M2 biogenic / M3 air-captured
+carbon_black_trans,.*,co2_transport,,,,,,,,,,
+carbon_black_stor,.*,solid_storage,,,,,,,,,,credited to the pyrolysis hydrogen plants as solid carbon
+dac_lt|dac_hte|dac_htg,.*,end_use,,direct air capture,electricity,none,,,,,,
+# --- energy end uses
+coal_i,.*,end_use,,industrial heat,coal,none,,,,,,
+foil_i|loil_i,.*,end_use,,industrial heat,oil products,none,,,,,,
+gas_i|hp_gas_i,.*,end_use,,industrial heat,gas,fuel shift: other,,,,,,
+biomass_i,.*,end_use,,industrial heat,biomass,fuel shift: other,,,,,,
+h2_i,.*,end_use,,industrial heat,hydrogen,fuel shift: hydrogen,,,,,,
+heat_i,.*,end_use,,industrial heat,district heat,fuel shift: other,,,,,,
+elec_i|hp_el_i,.*,end_use,,industrial heat,electricity,electrification,,,,,,
+solar_i,.*,end_use,,industrial heat,solar,fuel shift: other,,,,,,
+meth_i,.*,end_use,,industrial heat,methanol fuel,fuel shift: methanol,,,,,,
+eth_i,.*,end_use,,industrial heat,ethanol,fuel shift: other,,,,,,
+sp_el_I|sp_el_I_RT,.*,end_use,,industrial specific uses,electricity,electrification,,,,,,
+sp_eth_I,.*,end_use,,industrial specific uses,ethanol,fuel shift: other,,,,,,
+sp_liq_I,.*,end_use,,industrial specific uses,oil products,none,,,,,,
+sp_meth_I,.*,end_use,,industrial specific uses,methanol fuel,fuel shift: methanol,,,,,,
+coal_rc,.*,end_use,,buildings heat,coal,none,,,,,,
+foil_rc|loil_rc,.*,end_use,,buildings heat,oil products,none,,,,,,
+gas_rc|hp_gas_rc,.*,end_use,,buildings heat,gas,fuel shift: other,,,,,,
+biomass_rc,.*,end_use,,buildings heat,biomass,fuel shift: other,,,,,,
+h2_rc,.*,end_use,,buildings heat,hydrogen,fuel shift: hydrogen,,,,,,
+heat_rc,.*,end_use,,buildings heat,district heat,fuel shift: other,,,,,,
+elec_rc|hp_el_rc,.*,end_use,,buildings heat,electricity,electrification,,,,,,
+solar_rc,.*,end_use,,buildings heat,solar,fuel shift: other,,,,,,
+meth_rc,.*,end_use,,buildings heat,methanol fuel,fuel shift: methanol,,,,,,
+eth_rc,.*,end_use,,buildings heat,ethanol,fuel shift: other,,,,,,
+sp_el_RC|sp_el_RC_RT,.*,end_use,,buildings specific uses,electricity,electrification,,,,,,
+biomass_nc,.*,end_use,,non-commercial biomass,biomass,fuel shift: other,,,,,,
+# --- transport
+ELC_100,.*,end_use,,passenger cars,electricity,electrification,,,,,,
+ICE_conv|ICH_chyb|ICE_L_ptrp,.*,end_use,,passenger cars,oil products,none,,,,,,
+ICE_nga|IGH_ghyb,.*,end_use,,passenger cars,gas,fuel shift: other,,,,,,
+ICAe_ffv|IAHe_ptrp,.*,end_use,,passenger cars,ethanol,fuel shift: other,,,,,,
+ICAm_ptrp|IAHm_ptrp,.*,end_use,,passenger cars,methanol fuel,fuel shift: methanol,,,,,,
+HFC_ptrp,.*,end_use,,passenger cars,hydrogen,fuel shift: hydrogen,,,,,,
+PHEV_ptrp,.*,end_use,,passenger cars,@split,,,,,,,plug-in hybrid: divided between the electricity and oil groups by energy input
+.* usage by .*|transport (2w|air|bus|rail|F ROAD|F RAIL) usage,.*,exclude,,,,,,,,,,converts vehicle output into the demanded service; its coefficient scales the service (column usage of services.csv)
+ELE_moto,.*,end_use,,passenger two-wheelers,electricity,electrification,,,,,,
+ICE_H_moto,.*,end_use,,passenger two-wheelers,oil products,none,,,,,,
+Trolley_bus|ELC_bus,.*,end_use,,bus,electricity,electrification,,,,,,
+ICE_H_bus,.*,end_use,,bus,oil products,none,,,,,,
+ICAe_bus,.*,end_use,,bus,ethanol,fuel shift: other,,,,,,
+FC_bus|FCm_bus,.*,end_use,,bus,hydrogen,fuel shift: hydrogen,,,,,,
+Hspeed_rai|Mspeed_rai|rail_pub,.*,end_use,,passenger rail,electricity,electrification,,,,,,
+drail_pub,.*,end_use,,passenger rail,oil products,none,,,,,,
+con_ar,.*,end_use,,aviation,jet fuel,none,,,,,,since 2026-12-17 con_ar takes jet fuel
+loil_to_jet|ethanol_to_jet|methanol_to_jet|h2_to_jet,.*,convert,jet fuel,,,,,,,,,blends oil products and alcohol-to-jet fuels into jet fuel
+conh_ar,.*,end_use,,aviation,hydrogen,fuel shift: hydrogen,,,,,,
+conm_ar,.*,end_use,,aviation,methanol fuel,fuel shift: methanol,,,,,,
+FR_ICE_.*|FR_ICH,.*,end_use,,freight road,oil products,none,,,,,,
+FR_ICAe,.*,end_use,,freight road,ethanol,fuel shift: other,,,,,,
+f road electr,.*,end_use,,freight road,electricity,electrification,,,,,,
+f road gas fc|f road gas ic,.*,end_use,,freight road,gas,fuel shift: other,,,,,,
+f road hydrogen fc|f road hydrogen ic|FR_FCH,.*,end_use,,freight road,hydrogen,fuel shift: hydrogen,,,,,,
+f rail electr,.*,end_use,,freight rail,electricity,electrification,,,,,,
+f rail lightoil|f rail fueloil,.*,end_use,,freight rail,oil products,none,,,,,,
+transport other lightoil|transport other fueloil,.*,end_use,,other transport,oil products,none,,,,,,
+disutility source,.*,exclude,,,,,,,,,,transport disutility (not energy)
+# --- process heat (service from the suffix: cement / aluminum / petro / refining)
+furnace_coal_.*,.*,end_use,,@furnace,coal,none,,,,,,
+furnace_(foil|loil|coke)_.*,.*,end_use,,@furnace,oil products,none,,,,,,petroleum coke is an oil product
+furnace_gas_.*,.*,end_use,,@furnace,gas,fuel shift: other,,,,,,
+furnace_biomass_.*,.*,end_use,,@furnace,biomass,fuel shift: other,,,,,,
+furnace_elec_.*,.*,end_use,,@furnace,electricity,electrification,,,,,,
+furnace_h2_.*,.*,end_use,,@furnace,hydrogen,fuel shift: hydrogen,,,,,,
+furnace_methanol_.*,.*,end_use,,@furnace,methanol fuel,fuel shift: methanol,,,,,,
+furnace_ethanol_.*,.*,end_use,,@furnace,ethanol,fuel shift: other,,,,,,
+furnace_ammonia_.*,.*,end_use,,@furnace,ammonia,fuel shift: ammonia,,,,,,
+solar_aluminum,.*,end_use,,process heat aluminium,solar,fuel shift: other,,,,,,
+# --- steel (routes)
+sinter_steel|bf_steel|bf_ccs_steel|bf_biomass_steel|prod_charcoal_steel|bof_steel,.*,material,,steel,blast furnace,none,,,,,,charcoal blast furnace and the capture add-on belong to the blast furnace route
+eaf_steel,M1,material,,steel,blast furnace,none,,,,,,EAF on pig iron
+eaf_steel,M2,material,,steel,scrap electric arc furnace,electrification,,,,,,
+eaf_steel,M3,material,,steel,@sponge,,,,,,,EAF on sponge iron: divided between the DRI routes by the sponge iron they make
+dri_gas_steel|dri_gas_ccs_steel,.*,material,,steel,gas direct reduction,fuel shift: other,,,,,,
+dri_h2_steel,.*,material,,steel,hydrogen direct reduction,fuel shift: hydrogen,,,,,,
+dri_steel,.*,exclude,,,,,,,,,,takes pellets and makes nothing in 2030-2060; no carrier inputs of its own
+finishing_steel,.*,material,,steel,@pro_rata,,,,,,,electricity divided over the routes by their steel output
+pellet_steel,.*,material,,steel,@pro_rata,,,,,,,feeds bf_steel and dri_steel (which makes nothing): its electricity (about 1 GWa) is divided over the routes by their steel output
+manuf_steel|other_EOL_steel|total_EOL_steel|scrap_recovery_steel_[0-9]|prep_secondary_steel_[0-9],.*,material_flow,,steel,,,,,,,,material flow without carrier inputs
+import_steel,.*,material_import,,steel,imports,trade,,,,,,
+export_steel,.*,material_export,,steel export,,,,,,,,
+# --- cement
+raw_meal_prep_cement|grinding_ballmill_cement,.*,material,,cement,clinker kiln,none,,,,,,
+clinker_dry_cement|clinker_wet_cement,.*,material,,cement,clinker kiln,none,,,clinker,cement,,CO2_Emission row is the process CO2 of clinker
+clinker_dry_ccs_cement|clinker_wet_ccs_cement,.*,material,,cement,clinker kiln,none,,,clinker,cement,,capture add-on: its captured CO2 is process CO2 captured
+other_EOL_cement,.*,material_flow,,cement,,,,,,,,
+# --- aluminium
+prebake_aluminum|soderberg_aluminum,.*,material,,aluminium,domestic,none,,,anodes,aluminium,,CO2_Emission row is the anode process CO2
+refining_aluminum|secondary_aluminum|prep_secondary_aluminum_[0-9]|finishing_aluminum|manuf_aluminum,.*,material,,aluminium,domestic,none,,,,,,
+import_alumina,.*,material_flow,,aluminium,,,,,,,,imported alumina: its refining is not done in China; read as efficiency of the domestic route
+export_alumina,.*,exclude,,,,,,,,,,active without input or output coefficients in the dumps
+other_EOL_aluminum|total_EOL_aluminum|scrap_recovery_aluminum_[0-9],.*,material_flow,,aluminium,,,,,,,,
+import_aluminum,.*,material_import,,aluminium,imports,trade,,,,,,
+export_aluminum,.*,material_export,,aluminium export,,,,,,,,
+# --- plastics
+steam_cracker_petro,vacuum_gasoil|naphtha|atm_gasoil,material,,plastics,oil cracker,none,,,,,,
+steam_cracker_petro,ethane|propane,material,,plastics,gas cracker,fuel shift: other,,,,,,
+gas_processing_petro,.*,material,,plastics,gas cracker,fuel shift: other,,,,,,
+MTO_petro,.*,material,,plastics,methanol to olefins,fuel shift: methanol,,,,,,its light oil and refinery gas go to oil products without a carbon charge
+ethanol_to_ethylene_petro,.*,material,,plastics,ethanol to ethylene,fuel shift: other,,,,,,
+production_HVC,.*,material_flow,,plastics,,,,,,,products,CO2_Emission row is the carbon kept in plastics
+import_petro,.*,material_import,,plastics,imports,trade,,,,,,
+# --- fertiliser and ammonia uses
+NH3_to_N_fertil,.*,material,,nitrogen fertiliser,ammonia,none,,,,,,
+import_NFert,.*,material_import,,nitrogen fertiliser,imports,trade,,,,,,
+export_NFert,.*,material_export,,fertiliser export,,,,,,,,
+residual_NH3,.*,material,,ammonia feedstock,ammonia,none,,,,,,
+export_NH3,.*,export,,ammonia export,ammonia,none,,,,,,
+# --- non-CO2 and accounting technologies
+CH4_WWIND_.*,.*,end_use,,other electricity uses,electricity,none,,,,,,wastewater methane abatement taking electricity
+flaring_CO2,.*,process,,,,,,,flaring,,,CO2_Emission row is CO2 from flaring at oil and gas production
+CH4_.*|N2O_.*|coal_extr_aband,.*,exclude,,,,,,,,,,non-CO2 emission technology without carrier inputs
+BIO.*,.*,land,,,,,,,,,,net land-use CO2 from CO2_Emission_Global_Total
+CO2_TCE,.*,total,,,,,,,,,,the CO2_Emission total itself; compared with the sum of the rows
+.*_TCE|HFCo_TCE,.*,exclude,,,,,,,,,,other gases' totals
+.*_IndNonEnergyEM|.*_WasteBurnEM|.*_SolventEM|.*_AgWasteEM|emissions_.*|Population.*|WasteDriver|other_sc,.*,exclude,,,,,,,,,,non-CO2 driver or emission accounting
+HFC_.*|CF4_.*|SF6_.*|leak_repair.*|refrigerant_recovery|recycling_gas1|repl_hc|vertical_stud,.*,exclude,,,,,,,,,,F-gas technology without carrier inputs
+.*_mpen|co2_storcumulative|ammonia_secloop|DAC_mpen,.*,exclude,,,,,,,,,,market-penetration or cumulative-storage bookkeeping without flows
+extract__freshwater_supply,.*,exclude,,,,,,,,,,water

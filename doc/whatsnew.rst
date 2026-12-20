@@ -4,6 +4,7 @@ What's new
 Next release
 ============
 
+- Add :mod:`.project.efc.co2_attribution` to split China's CO2 reduction into EFC's five factors (:pull:`589`).
 - Hold the R12_GLB CO2 bound from 2070 in ``project.efc.workflow.add_1p5c`` (:pull:`585`).
 - Downscale light-oil bunker fuel to regions in :func:`.project.efc.generic_report.append_regional_shipping` (:pull:`586`).
 - Add cost level ``ssp1`` to the sensitivity step of :mod:`.project.efc.workflow`: SSP1 investment and fixed costs of the technologies in ``data/efc/ssp1_cost_ratio.csv``, in all regions (:pull:`590`).

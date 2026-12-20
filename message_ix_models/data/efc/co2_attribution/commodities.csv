@@ -1,0 +1,52 @@
+commodity,level,carrier,factor,note
+coal,primary|secondary|final,coal,0.031536,GWa
+gas,primary|secondary|final,gas,0.031536,GWa
+LNG,secondary,gas,0.031536,GWa; regasified by LNG_regas into gas
+crudeoil,primary|secondary,crude oil,0.031536,GWa
+biomass,primary|final,biomass,0.031536,GWa
+electr,secondary|final|final_RT,electricity,0.031536,GWa
+hydrogen,secondary|final|byproduct,hydrogen,0.031536,GWa
+NH3,secondary_material,ammonia,1,Mt NH3
+methanol,primary|secondary|final,methanol fuel,0.031536,GWa
+methanol,primary_material|secondary_material,methanol feedstock,0.031536,GWa (producers are GWa on the material levels)
+methanol,final_material,methanol feedstock,0.0220000,Mt; meth_t_d feedstock takes 0.69761542 GWa per Mt (22.0 GJ/t) without loss; checked by the transfer loss guard
+lightoil|fueloil,secondary|final,oil products,0.031536,GWa
+vacuum_gasoil|naphtha|atm_gasoil,final,oil products,0.031536,GWa; refinery streams sold to steam crackers
+pet_coke,intermediate,oil products,0.031536,GWa; burnt in refinery and petrochemical furnaces
+atm_gasoil|atm_residue|diesel|kerosene|naphtha|vacuum_gasoil|vacuum_residue,pre_intermediate|desulfurized,oil products,0.031536,GWa; refinery intermediate
+naphtha|gasoline|heavy_foil|light_foil|refinery_gas,intermediate,oil products,0.031536,GWa; refinery intermediate
+d_heat,secondary|final,district heat,0.031536,GWa
+ethanol,primary|secondary|final,ethanol,0.031536,GWa
+jet_fuel,final,jet fuel,0.031536,GWa
+coke_iron,final,coke,0.031536,GWa
+co_gas,final,coke oven gas,0.031536,GWa
+refinery_gas,final,,,steam cracker byproduct that no technology takes; stays with the cracker route
+bf_gas,final,,,blast furnace gas used by bof_steel inside the blast furnace route
+charcoal,final,,,made by prod_charcoal_steel for bf_biomass_steel inside the blast furnace route
+ethane|propane,secondary_material,,,gas_processing_petro output for steam crackers inside the gas cracker route
+ethylene|propylene|BTX,final_material,,,high-value chemicals inside the plastics routes
+HVC,demand|import,,,plastics service output / import
+steel|aluminum|cement,.*,,,material chain
+alumina|bauxite|ore_iron|limestone_iron|limestone_cement|pellet_iron|sinter_iron|pig_iron|pig_iron_dummy|sponge_iron|slag_iron|raw_meal_cement|clinker_cement,.*,,,material intermediate without carbon accounting of its own
+Fertilizer Use\|Nitrogen,final_material|export|import,,,fertiliser service output or trade level
+formaldehyde,final_material,,,service output
+NH3,final_material|export,,,ammonia feedstock service output / export
+methanol,demand|export|export_fs|import|import_fs,,,service output or trade level
+lightoil|fueloil|crudeoil|coal|biomass|ethanol|LNG|electr_asia,import|export,,,trade level
+gas_cpa,piped-gas,,,pipeline import level
+electr_asia,import|export,,,trade level
+ht_heat,secondary|useful_aluminum|useful_cement|useful_petro|useful_steel,,,process heat (service output)
+lt_heat,useful_aluminum,,,process heat (service output)
+i_spec|i_therm|rc_spec|rc_therm|non-comm,useful,,,energy service output
+transport .*,useful,,,transport service output
+disutility,useful,,,transport disutility (not energy)
+fic_co2|bic_co2|dac_co2,secondary|final,,,captured CO2 stream (Mt C)
+carbon_black,secondary|final,,,solid carbon from pyrolysis (Mt C)
+coal|gas,dummy_emission,,,bookkeeping duplicate of steel fuel inputs; supplied by DUMMY_*_supply without carbon
+gas,dummy_ccs,,,bookkeeping output of dri_gas_ccs_steel
+coal|lignite|gas_[0-9]|crude_[0-9],resource,,,resource before extraction
+bioenergy,land_use,,,land-use biomass before land_use_biomass
+BIO.*,LU,,,land-use accounting
+u5|u5q|uq|puq,stocks,,,nuclear fuel (no carbon)
+freshwater_supply|wastewater,.*,,,water
+dummy|dumagr|exports|electr_dummy,.*,,,dummy commodity
