@@ -363,6 +363,7 @@ def split_fe_other(
         df_shrs = df_shrs.reset_index()
         df_shrs.rename(columns={"nl": "Region"}, inplace=True)
         df_shrs = df_shrs.pivot(columns="ya", values=0, index="Region")
+        df_shrs = df_shrs.replace([np.inf, -np.inf], 0)
         to_append = pyam.IamDataFrame(
             df_shrs.assign(
                 scenario=scenario,
@@ -558,6 +559,7 @@ def split_mto_feedstock(
         df_shrs = df_shrs.reset_index()
         df_shrs.rename(columns={"nl": "Region"}, inplace=True)
         df_shrs = df_shrs.pivot(columns="ya", values=0, index="Region")
+        df_shrs = df_shrs.replace([np.inf, -np.inf], 0)
         to_append = pyam.IamDataFrame(
             df_shrs.assign(
                 scenario=scenario,
