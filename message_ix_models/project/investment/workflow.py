@@ -1,7 +1,7 @@
 # The workflow contains the steps to add cost of capital in MESSAGE,
 # as well as the steps to apply coc-related scenario settings. See coc-workflow.svg.
 # Example cli command:
-# mix-models coc run --from="base" "coc reported" --dry-run
+# mix-models --platform=local coc run "coc solved" --dry-run
 
 import importlib.util
 import logging
@@ -9,9 +9,18 @@ from pathlib import Path
 
 import ixmp
 import message_ix
-from message_data.tools.post_processing import iamc_report_hackathon
 
 from message_ix_models import Context
+from message_ix_models.project.investment.data import (
+    CF_NAMES,
+    DEFAULT_MODEL,
+    SCEN_NAMES,
+    check_input_files,
+    find_input_file,
+    investment_data_dir,
+    model_name_from_context,
+    platform_name_from_context,
+)
 from message_ix_models.workflow import Workflow
 
 log = logging.getLogger(__name__)
@@ -174,7 +183,13 @@ def load_base_scenario(context: Context, scenario: message_ix.Scenario | None = 
     return base_scenario
 
 
-def retrive_ori_inv_cost(platform_name=None, scenario_name=None, model_name=None):
+def retrive_ori_inv_cost(
+    context: Context,
+    scenario: message_ix.Scenario,
+    platform_name=None,
+    scenario_name=None,
+    model_name=None,
+):
     """
     Retrieve the original investment cost data from scenarios.
     Generate CSV files for each scenario in the list.
@@ -182,16 +197,19 @@ def retrive_ori_inv_cost(platform_name=None, scenario_name=None, model_name=None
 
     Parameters
     ----------
+    context : Context
+        Workflow context; used to reuse the already opened ixmp platform.
+    scenario : message_ix.Scenario
+        Dummy base scenario required by the workflow engine.
     platform_name : str, optional
-        Platform name to use when loading scenarios. Defaults to "ixmp-dev".
+        Platform name to use when loading scenarios. Defaults to the context
+        platform, or "local".
     scenario_name : list of str, optional
         List of scenario names to process.
     model_name : str, optional
         Model name to use when loading scenarios. Defaults to
         "MESSAGEix-GLOBIOM 2.0-M-R12 Investment".
     """
-    import ixmp
-
     power_tec = [
         "coal_ppl",
         "ucoal_ppl",
@@ -249,13 +267,13 @@ def retrive_ori_inv_cost(platform_name=None, scenario_name=None, model_name=None
         "hydro_hc",
     ]
 
-    from message_ix_models.util import package_data_path, private_data_path
+    check_input_files()
 
     # Set defaults
     if platform_name is None:
-        platform_name = "ixmp-dev"
+        platform_name = platform_name_from_context(context)
     if model_name is None:
-        model_name = "MESSAGEix-GLOBIOM 2.0-M-R12 Investment"
+        model_name = DEFAULT_MODEL
     if scenario_name is None:
         raise ValueError("scenario_name must be provided as a list")
 
@@ -263,21 +281,27 @@ def retrive_ori_inv_cost(platform_name=None, scenario_name=None, model_name=None
     if not isinstance(scenario_name, list):
         scenario_name = [scenario_name]
 
-    # Get platform
-    mp = ixmp.Platform(platform_name)
+    # Reuse the workflow platform. Opening a second connection to a local
+    # HSQLDB database can fail because the file is already locked.
+    mp = context.get_platform()
+    if getattr(mp, "name", None) not in (None, platform_name):
+        log.info(
+            f"Using already opened platform {mp.name!r} "
+            f"(requested {platform_name!r})"
+        )
 
-    output_dir = package_data_path("investment")
+    output_dir = investment_data_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Process each scenario in the list
     for scen_name in scenario_name:
         try:
             # Load scenario
-            scenario = message_ix.Scenario(mp, model_name, scen_name)
+            base_scenario = message_ix.Scenario(mp, model_name, scen_name)
             log.info(f"Loaded scenario: {model_name}/{scen_name}")
 
             # Retrieve investment cost data from the scenario
-            inv_cost_ori = scenario.par("inv_cost", filters={"technology": power_tec})
+            inv_cost_ori = base_scenario.par("inv_cost", filters={"technology": power_tec})
 
             # Extract SSP name for filename (default to ssp2 if no SSP found)
             ssp_name = _extract_ssp_name(scen_name)
@@ -299,8 +323,9 @@ def retrive_ori_inv_cost(platform_name=None, scenario_name=None, model_name=None
             log.error(f"Failed to process scenario {scen_name}: {e}")
             raise
 
-    reg_data_path = private_data_path("coc", "Reg_data.xlsx")
+    reg_data_path = find_input_file("Reg_data.xlsx")
     log.info(f"Fixed effects regression data located at: {reg_data_path}")
+    return scenario
 
 
 def build_coc(context, scenario):
@@ -309,12 +334,10 @@ def build_coc(context, scenario):
     import pandas as pd
     import re
 
-    from message_ix_models.util import package_data_path
-
     log = logging.getLogger(__name__)
 
     # Load the inv_cost.csv file from the data directory
-    data_dir = package_data_path("investment")
+    data_dir = investment_data_dir()
 
     # Get the scenario name (which is the combined scenario name)
     scenario_name = scenario.scenario
@@ -399,10 +422,21 @@ def report(
     context: Context,
     scenario: message_ix.Scenario,
 ) -> message_ix.Scenario:
-    # Get platform name from context
-    platform_name = context.platform_info["name"]
+    try:
+        from message_data.tools.post_processing import iamc_report_hackathon
+    except ImportError as exc:
+        raise RuntimeError(
+            "Legacy IAMC reporting requires the message_data package. "
+            "Run up to 'coc solved …' if message_data is not available."
+        ) from exc
 
-    mp = ixmp.Platform(platform_name, jvmargs=["-Xmx14G"])
+    # Reuse the workflow platform when possible. Local HSQLDB cannot be opened twice.
+    try:
+        mp = context.get_platform()
+    except Exception:
+        platform_name = platform_name_from_context(context)
+        mp = ixmp.Platform(platform_name, jvmargs=["-Xmx14G"])
+
     run_config = "materials_daccs_run_config.yaml"
     # the legacy reporting requires message-data branches based on ssp-dev branch
 
@@ -423,19 +457,15 @@ def generate(context: Context) -> Workflow:
     context.ssp = "SSP2"
     context.model.regions = "R12"
 
-    # Define model name and scenario list
-    model_orig = "MESSAGEix-GLOBIOM 2.0-M-R12 Investment"
-    platform_name = "ixmp-dev"
+    # Define model name and scenario list. Use --platform=local (default) or
+    # --platform=ixmp-dev, and optionally --model to override the model name.
+    model_orig = model_name_from_context(context)
+    platform_name = platform_name_from_context(context)
+    context.platform_info["name"] = platform_name
     model_name = f"ixmp://{platform_name}/{model_orig}"
 
     # List of all starting scenario names
-    scen_names = [
-        "ssp1_1000f",
-        "ssp2_1000f",
-        "ssp3_1000f",
-        "ssp4_1000f",
-        "ssp5_1000f",
-    ]
+    scen_names = list(SCEN_NAMES)
 
     # Retrieve investment cost from all scenarios
     # Pass the entire list of scenario names to the function
@@ -450,11 +480,10 @@ def generate(context: Context) -> Workflow:
     wf.add_step(
         "inv_cost_ori retrieved",
         "base",
-        lambda _, __: retrive_ori_inv_cost(
-            platform_name=platform_name,
-            scenario_name=scen_names,
-            model_name=model_orig,
-        ),
+        retrive_ori_inv_cost,
+        platform_name=platform_name,
+        scenario_name=scen_names,
+        model_name=model_orig,
     )
 
     # Fixed effects regression - processes all scenarios and creates combined output
@@ -490,11 +519,7 @@ def generate(context: Context) -> Workflow:
 
     # Individual scenario steps for the clone and subsequent operations
     # These will read from the combined outputs created above
-    cf_names = [
-        "locf",
-        "hicf_his",
-        "hicf_fair",
-    ]
+    cf_names = list(CF_NAMES)
 
     for scen_name in scen_names:
         for cf_name in cf_names:
@@ -548,28 +573,32 @@ def generate(context: Context) -> Workflow:
         if ssp_name and ssp_name not in ssp_names:
             ssp_names.append(ssp_name)
 
-    ssp_grouping_steps = []
-    for ssp_name in ssp_names:
-        ssp_cf_steps = []
-        for scen_name in scen_names:
-            if _extract_ssp_name(scen_name) == ssp_name:
-                for cf_name in cf_names:
-                    combined_scen_name = f"{scen_name}_{cf_name}"
-                    ssp_cf_steps.append(f"coc reported {combined_scen_name}")
+    def _add_ssp_groups(stage: str) -> None:
+        grouping_steps = []
+        for ssp_name in ssp_names:
+            ssp_cf_steps = []
+            for scen_name in scen_names:
+                if _extract_ssp_name(scen_name) == ssp_name:
+                    for cf_name in cf_names:
+                        combined_scen_name = f"{scen_name}_{cf_name}"
+                        ssp_cf_steps.append(f"{stage} {combined_scen_name}")
 
-        ssp_step_name = f"coc reported {ssp_name}"
+            ssp_step_name = f"{stage} {ssp_name}"
+            wf.add_step(
+                ssp_step_name,
+                ssp_cf_steps,  # type: ignore[arg-type]
+                lambda _, __: log_coordination(),
+            )
+            grouping_steps.append(ssp_step_name)
+
         wf.add_step(
-            ssp_step_name,
-            ssp_cf_steps,  # type: ignore[arg-type]
+            stage,
+            grouping_steps,  # type: ignore[arg-type]
             lambda _, __: log_coordination(),
         )
-        ssp_grouping_steps.append(ssp_step_name)
 
-    # Final step that collects all SSP-level steps
-    wf.add_step(
-        "coc reported",
-        ssp_grouping_steps,  # type: ignore[arg-type]
-        lambda _, __: log_coordination(),
-    )
+    # Solve grouping lets a local run stop before legacy reporting.
+    _add_ssp_groups("coc solved")
+    _add_ssp_groups("coc reported")
 
     return wf

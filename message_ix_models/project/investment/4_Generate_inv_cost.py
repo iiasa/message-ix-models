@@ -11,7 +11,7 @@ from typing import Optional
 
 import pandas as pd
 
-from message_ix_models.util import package_data_path
+from message_ix_models.project.investment.data import investment_data_dir
 
 log = logging.getLogger(__name__)
 
@@ -79,14 +79,14 @@ def main():  # noqa: C901
             inv_cost_filename = f"{ssp_name}_inv_cost_ori.csv"
         # Load original investment cost data
         log.info("Loading original investment cost data...")
-        inv_cost_dir = package_data_path("investment")
+        inv_cost_dir = investment_data_dir()
         inv_cost_path = inv_cost_dir / inv_cost_filename
         inv_cost_ori = pd.read_csv(inv_cost_path)
         inv_cost = inv_cost_ori.loc[inv_cost_ori["year_vtg"] >= baseline_year].copy()
 
         # Load WACC data
         log.info("Loading WACC data...")
-        wacc_dir = package_data_path("investment")
+        wacc_dir = investment_data_dir()
         wacc_path = wacc_dir / wacc_csv_path
         wacc = pd.read_csv(wacc_path)
         # Since we're using individual SSP+scenario files, no filtering needed
@@ -164,13 +164,13 @@ def main():  # noqa: C901
             "non_coc_base",
         ]
         out = inv_cost[cols]
-        output_dir = package_data_path("investment")
+        output_dir = investment_data_dir()
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / out_filename
         out.to_csv(output_path, index=False)
 
     # Find all predicted_wacc_*.csv files in the package data directory
-    wacc_dir = package_data_path("investment")
+    wacc_dir = investment_data_dir()
     wacc_files = list(wacc_dir.glob("predicted_wacc_*.csv"))
 
     log.info(f"Looking for WACC files in: {wacc_dir}")
@@ -207,7 +207,7 @@ def main():  # noqa: C901
             continue
 
     # Summary
-    output_dir = package_data_path("investment")
+    output_dir = investment_data_dir()
     successful_files = list(output_dir.glob("inv_cost_*.csv"))
     log.info(f"Generated {len(successful_files)} investment cost files:")
     for inv_file in sorted(successful_files):

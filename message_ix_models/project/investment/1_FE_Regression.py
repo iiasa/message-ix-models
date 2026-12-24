@@ -16,7 +16,7 @@ import pandas as pd
 import statsmodels.api as sm
 from linearmodels.panel import PanelOLS
 
-from message_ix_models.util import package_data_path, private_data_path
+from message_ix_models.project.investment.data import find_input_file, investment_data_dir
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ def main():
     log.info("Starting Fixed Effects Regression Analysis")
 
     # === Step 1: Load Excel data ===
-    df = pd.read_excel(private_data_path("investment", INPUT_XLSX), sheet_name=SHEET)
+    df = pd.read_excel(find_input_file(INPUT_XLSX), sheet_name=SHEET)
 
     # === Step 2: Define safe log to handle zero/NaN ===
     def safe_log(series: pd.Series) -> pd.Series:
@@ -147,7 +147,7 @@ def main():
         coef_to_save = coef_to_save.where(~coef_to_save.isna(), "–")
 
     # Save to the package data directory
-    output_dir = package_data_path("investment")
+    output_dir = investment_data_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / OUT_COEF_CSV
     coef_to_save.to_csv(output_path, float_format="%.6f")

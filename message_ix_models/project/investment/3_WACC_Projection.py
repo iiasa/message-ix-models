@@ -15,7 +15,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from message_ix_models.util import package_data_path, private_data_path
+from message_ix_models.project.investment.data import (
+    find_ssp_indicator_file,
+    investment_data_dir,
+    ssp_indicator_dir,
+)
 
 log = logging.getLogger(__name__)
 
@@ -28,8 +32,8 @@ def main():  # noqa: C901
     None
     """
     # === Config ===
-    INPUT_DIR = private_data_path("investment", "SSP_scenario")
-    REG_COEFF_PATH = "Reg_coeff.csv"  # Will be in project/investment folder
+    INPUT_DIR = ssp_indicator_dir()
+    REG_COEFF_PATH = "Reg_coeff.csv"  # Will be in the investment data folder
     SCENARIOS = {"locf", "hicf_fair", "hicf_his", "rebase"}
     SSPS = [f"SSP{j}" for j in range(1, 6)]
     TECHS = ["solar", "wind", "bio", "hydro"]
@@ -55,10 +59,13 @@ def main():  # noqa: C901
             for ssp in SSPS:
                 # Use original file name for reading
                 original_scen_name = scenario_file_mapping[scen]
-                file_name = f"{original_scen_name}_{ssp}_Indicators_2020_2100.xlsx"
-                file_path = base_path / file_name
-                if not file_path.exists():
-                    log.warning(f"File not found, skipping: {file_path}")
+                file_path = find_ssp_indicator_file(original_scen_name, ssp)
+                if file_path is None:
+                    log.warning(
+                        "File not found, skipping: "
+                        f"{original_scen_name}_{ssp}_Indicators_2020_2100.xlsx "
+                        f"in {base_path}"
+                    )
                     continue
                 df_tmp = pd.read_excel(file_path)
                 # Use new scenario name in the data
@@ -119,7 +126,7 @@ def main():  # noqa: C901
 
     # === Step 6: Load regression coefficients ===
     log.info("Loading regression coefficients...")
-    coeff_dir = package_data_path("investment")
+    coeff_dir = investment_data_dir()
     coeff_path = coeff_dir / REG_COEFF_PATH
     coeff_df = pd.read_csv(coeff_path, index_col=0)
 
@@ -203,7 +210,7 @@ def main():  # noqa: C901
     log.info("Saving WACC projections...")
 
     # Create output directory if it doesn't exist
-    output_dir = package_data_path("investment")
+    output_dir = investment_data_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
     log.info(f"WACC files will be saved to: {output_dir}")
 

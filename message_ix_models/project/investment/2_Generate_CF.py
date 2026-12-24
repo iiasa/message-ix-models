@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from message_ix_models.util import package_data_path, private_data_path
+from message_ix_models.project.investment.data import find_input_file, investment_data_dir
 
 log = logging.getLogger(__name__)
 
@@ -37,15 +37,15 @@ def main():
     log.info("Loading historical climate finance and CO2 emission data...")
 
     df_hist = pd.read_excel(
-        private_data_path("investment", ICF_HIS_XLSX)
+        find_input_file(ICF_HIS_XLSX)
     )  # Historical climate finance (2000–2022)
     co2_region = pd.read_excel(
-        private_data_path("investment", CO2_XLSX)
+        find_input_file(CO2_XLSX)
     )  # Historical cumulative CO2 emissions by region
 
     # Load population data and extract 2022 total population by country
     # (World Bank format)
-    pop_df = pd.read_excel(private_data_path("investment", POP_XLSX), sheet_name=0)
+    pop_df = pd.read_excel(find_input_file(POP_XLSX), sheet_name=0)
     pop_df = (
         pop_df[pop_df["Series Code"] == "SP.POP.TOTL"]
         .rename(columns={"Country Code": "iso"})[["iso", "2022 [YR2022]"]]
@@ -78,7 +78,7 @@ def main():
     log.info("Saving climate finance scenario series...")
 
     # Save to the package data directory
-    output_dir = package_data_path("investment")
+    output_dir = investment_data_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     scenario0_df.to_csv(output_dir / "locf.csv", index=False)
