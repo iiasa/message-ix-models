@@ -11,6 +11,7 @@ from pathlib import Path
 import message_ix  # type: ignore
 import numpy as np
 import pandas as pd
+import yaml
 
 from message_ix_models import Context
 from message_ix_models.model.hydrogen.data_hydrogen import add_hydrogen_techs
@@ -997,8 +998,10 @@ _scen_all = [
 ]
 
 # Sensitivity levels for the single ``sensitivity added`` step (CLI: --growth/--cost).
-# Growth perturbations are stubbed (mid only) until specified.
-_SENS_GROWTH_LEVELS = ("hig", "mid", "lo")
+# Filled sectors in sensitivity_sectors.yaml get per-tech cost factors and
+# growth_activity_up; unfilled sectors keep the global H2/MeOH/NH3 2060 lever
+# and growth=mid (no extra bound).
+_SENS_GROWTH_LEVELS = ("hi", "mid", "lo")
 _SENS_COST_LEVELS = ("hi", "mid", "lo", "ssp1")
 _SENS_COST_FACTOR_2060 = {"hi": 1.5, "mid": 1.0, "lo": 0.5}
 _SENS_COST_YEAR_ANCHOR = 2020
@@ -1020,6 +1023,7 @@ _SENS_COST_TECHS = frozenset(
         "h2_pyro_elec",
     }
 )
+SENSITIVITY_SECTORS_FILE = "sensitivity_sectors.yaml"
 
 
 def _sens_from_context(context: Context) -> tuple[str, str]:
@@ -1046,75 +1050,232 @@ def _with_sens_suffix(scenario_name: str, growth: str, cost: str) -> str:
     return f"{scenario_name}_{_sens_tag(growth, cost)}"
 
 
-def _inv_cost_scale_factor(year: int, factor_at_target: float) -> float:
-    """Linear cost scale: 1.0 at 2020 → ``factor_at_target`` at 2060, then flat."""
-    if year <= _SENS_COST_YEAR_ANCHOR:
+def _inv_cost_scale_factor(
+    year: int,
+    factor_at_target: float,
+    *,
+    year_anchor: int = _SENS_COST_YEAR_ANCHOR,
+    year_target: int = _SENS_COST_YEAR_TARGET,
+) -> float:
+    """Linear cost scale: 1.0 at *year_anchor* → ``factor_at_target`` at *year_target*, then flat."""
+    if year <= year_anchor:
         return 1.0
-    if year >= _SENS_COST_YEAR_TARGET:
+    if year >= year_target:
         return factor_at_target
-    weight = (year - _SENS_COST_YEAR_ANCHOR) / (
-        _SENS_COST_YEAR_TARGET - _SENS_COST_YEAR_ANCHOR
-    )
+    weight = (year - year_anchor) / (year_target - year_anchor)
     return 1.0 + weight * (factor_at_target - 1.0)
 
 
-def apply_cost_sensitivity(
-    scenario: message_ix.Scenario, *, cost: str
-) -> None:
-    """Scale ``inv_cost`` for sensitivity techs in ``R12_CHN``.
+def load_sensitivity_sectors(path: Path | None = None) -> dict:
+    """Per-sector cost/growth fill-in for the growth × cost 3×3.
 
-    Anchor year 2020 keeps the original value (factor 1). By 2060 the factor is
-    1.5 (``hi``), 1.0 (``mid``), or 0.5 (``lo``), then held constant. Intermediate
-    vintage years are linearly interpolated.
+    Reads :data:`SENSITIVITY_SECTORS_FILE` unless *path* is given. Unlisted
+    sectors keep the global H2/MeOH/NH3 ``inv_cost`` lever and growth=mid.
     """
-    try:
-        factor_2060 = _SENS_COST_FACTOR_2060[cost]
-    except KeyError as exc:
-        raise ValueError(
-            f"cost must be one of {sorted(_SENS_COST_FACTOR_2060)}, got {cost!r}"
-        ) from exc
-    if factor_2060 == 1.0:
-        log.info("cost_%s: inv_cost unchanged (mid)", cost)
+    path = path or package_data_path("efc", SENSITIVITY_SECTORS_FILE)
+    with open(path, encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a mapping of sectors")
+    return data
+
+
+def _filled_cost_techs(sectors: dict) -> set[str]:
+    techs: set[str] = set()
+    for spec in sectors.values():
+        if not isinstance(spec, dict):
+            continue
+        cost_spec = spec.get("cost") or {}
+        techs.update((cost_spec.get("techs") or {}))
+    return techs
+
+
+def _scale_inv_cost_rows(
+    scenario: message_ix.Scenario,
+    *,
+    cost: str,
+    techs: list[str],
+    factors: dict[str, float],
+    year_anchor: int,
+    year_target: int,
+    label: str,
+) -> None:
+    """Multiply ``inv_cost`` in ``R12_CHN`` by the per-tech interpolated scale."""
+    techs_to_scale = [t for t in techs if factors.get(t, 1.0) != 1.0]
+    if not techs_to_scale:
+        log.info("cost_%s %s: inv_cost unchanged (all factors 1.0)", cost, label)
         return
 
-    techs = sorted(_SENS_COST_TECHS)
     par = scenario.par(
         "inv_cost",
-        filters={"node_loc": [_SENS_COST_NODE], "technology": techs},
+        filters={"node_loc": [_SENS_COST_NODE], "technology": techs_to_scale},
     )
     if par.empty:
         log.warning(
-            "cost_%s: no inv_cost rows for %s / %d tech(s); skip",
+            "cost_%s %s: no inv_cost rows for %s / %d tech(s); skip",
             cost,
+            label,
             _SENS_COST_NODE,
-            len(techs),
+            len(techs_to_scale),
         )
         return
 
     present = set(par["technology"].astype(str))
-    missing = sorted(set(techs) - present)
+    missing = sorted(set(techs_to_scale) - present)
     if missing:
         log.info(
-            "cost_%s: inv_cost missing for %d tech(s): %s",
+            "cost_%s %s: inv_cost missing for %d tech(s): %s",
             cost,
+            label,
             len(missing),
             missing,
         )
 
     par = par.copy()
-    scales = par["year_vtg"].map(
-        lambda y: _inv_cost_scale_factor(int(y), factor_2060)
-    )
+    scales = [
+        _inv_cost_scale_factor(
+            int(year),
+            factors[str(tech)],
+            year_anchor=year_anchor,
+            year_target=year_target,
+        )
+        for year, tech in zip(par["year_vtg"], par["technology"])
+    ]
     par["value"] = pd.to_numeric(par["value"], errors="coerce") * scales
     par = par.dropna(subset=["value"])
     scenario.add_par("inv_cost", par)
     log.info(
-        "cost_%s: scaled inv_cost for %d row(s) (%s, factor@2060=%s)",
+        "cost_%s %s: scaled inv_cost for %d row(s) (%s, target=%s)",
         cost,
+        label,
         len(par),
         _SENS_COST_NODE,
-        factor_2060,
+        year_target,
     )
+
+
+def apply_cost_sensitivity(
+    scenario: message_ix.Scenario,
+    *,
+    cost: str,
+    sectors: dict | None = None,
+) -> None:
+    """Scale ``inv_cost`` for sensitivity techs in ``R12_CHN``.
+
+    Unfilled sectors (H2 / MeOH / NH3 production) use the global lever: 1.0 at
+    2020, 1.5 / 1.0 / 0.5 at 2060. Filled sectors in
+    :data:`SENSITIVITY_SECTORS_FILE` use per-tech factors interpolated to that
+    sector's ``year_target`` (iron: 2045). A technology listed in a filled
+    sector is not also scaled by the global lever.
+    """
+    if cost not in _SENS_COST_FACTOR_2060:
+        raise ValueError(
+            f"cost must be one of {sorted(_SENS_COST_FACTOR_2060)}, got {cost!r}"
+        )
+    if sectors is None:
+        sectors = load_sensitivity_sectors()
+
+    filled = _filled_cost_techs(sectors)
+    global_techs = sorted(_SENS_COST_TECHS - filled)
+    factor_2060 = _SENS_COST_FACTOR_2060[cost]
+    _scale_inv_cost_rows(
+        scenario,
+        cost=cost,
+        techs=global_techs,
+        factors={t: factor_2060 for t in global_techs},
+        year_anchor=_SENS_COST_YEAR_ANCHOR,
+        year_target=_SENS_COST_YEAR_TARGET,
+        label="global",
+    )
+
+    for sector_name, spec in sectors.items():
+        if not isinstance(spec, dict):
+            continue
+        cost_spec = spec.get("cost") or {}
+        techs_map = cost_spec.get("techs") or {}
+        if not techs_map:
+            continue
+        year_anchor = int(cost_spec.get("year_anchor", _SENS_COST_YEAR_ANCHOR))
+        year_target = int(cost_spec.get("year_target", _SENS_COST_YEAR_TARGET))
+        factors: dict[str, float] = {}
+        for tech, levels in techs_map.items():
+            if not isinstance(levels, dict) or cost not in levels:
+                continue
+            factors[str(tech)] = float(levels[cost])
+        if not factors:
+            continue
+        _scale_inv_cost_rows(
+            scenario,
+            cost=cost,
+            techs=sorted(factors),
+            factors=factors,
+            year_anchor=year_anchor,
+            year_target=year_target,
+            label=str(sector_name),
+        )
+
+
+def apply_growth_sensitivity(
+    scenario: message_ix.Scenario,
+    *,
+    growth: str,
+    sectors: dict | None = None,
+) -> None:
+    """Set ``growth_activity_up`` for filled sectors in ``R12_CHN``.
+
+    Unfilled sectors are left as they are (the growth=mid stub).
+    """
+    if growth not in _SENS_GROWTH_LEVELS:
+        raise ValueError(
+            f"growth must be one of {_SENS_GROWTH_LEVELS}, got {growth!r}"
+        )
+    if sectors is None:
+        sectors = load_sensitivity_sectors()
+
+    for sector_name, spec in sectors.items():
+        if not isinstance(spec, dict):
+            continue
+        gspec = spec.get("growth") or {}
+        techs = [str(t) for t in (gspec.get("techs") or [])]
+        if not techs or growth not in gspec:
+            continue
+        rate = float(gspec[growth])
+        param = str(gspec.get("parameter") or "growth_activity_up")
+        try:
+            par = scenario.par(
+                param,
+                filters={"node_loc": [_SENS_COST_NODE], "technology": techs},
+            )
+        except KeyError:
+            log.warning(
+                "growth_%s %s: scenario has no %s; skip",
+                growth,
+                sector_name,
+                param,
+            )
+            continue
+        if par.empty:
+            log.warning(
+                "growth_%s %s: no %s rows for %s / %s; skip",
+                growth,
+                sector_name,
+                param,
+                _SENS_COST_NODE,
+                techs,
+            )
+            continue
+        par = par.copy()
+        par["value"] = rate
+        scenario.add_par(param, par)
+        log.info(
+            "growth_%s %s: set %s=%s for %d row(s) (%s)",
+            growth,
+            sector_name,
+            param,
+            rate,
+            len(par),
+            _SENS_COST_NODE,
+        )
 
 
 #: SSP1/SSP2 ratio of investment and fixed cost, applied by cost level ``ssp1``.
@@ -1236,16 +1397,18 @@ def apply_sensitivity(
     growth: str | None = None,
     cost: str | None = None,
 ) -> message_ix.Scenario:
-    """Apply the selected growth×cost sensitivity (growth stubbed for now).
+    """Apply the selected growth×cost sensitivity.
 
     Levels come from keyword args or ``context.sens_growth`` /
     ``context.sens_cost`` (CLI ``--growth`` / ``--cost``).
 
-    Cost levels ``hi`` and ``lo`` scale ``inv_cost`` of the sensitivity technologies
-    in ``R12_CHN`` (:func:`apply_cost_sensitivity`). Cost level ``ssp1`` scales the
-    SSP2 investment and fixed costs of the technologies in
-    :data:`SSP1_COST_RATIO_FILE` to SSP1 ones, in all regions
-    (:func:`apply_ssp1_costs`).
+    Cost levels ``hi`` and ``lo`` scale ``inv_cost`` of the unfilled-sector
+    production techs in ``R12_CHN`` and any per-tech factors in
+    :data:`SENSITIVITY_SECTORS_FILE` (:func:`apply_cost_sensitivity`). Cost
+    level ``ssp1`` scales the SSP2 investment and fixed costs of the
+    technologies in :data:`SSP1_COST_RATIO_FILE` to SSP1 ones, in all regions
+    (:func:`apply_ssp1_costs`). Growth levels other than mid set
+    ``growth_activity_up`` for filled sectors (:func:`apply_growth_sensitivity`).
     """
     ctx_growth, ctx_cost = _sens_from_context(context)
     growth = (growth or ctx_growth).lower()
@@ -1256,23 +1419,21 @@ def apply_sensitivity(
         )
     if cost not in _SENS_COST_LEVELS:
         raise ValueError(f"cost must be one of {_SENS_COST_LEVELS}, got {cost!r}")
-    if growth != "mid":
-        raise NotImplementedError(
-            f"growth={growth!r} not specified yet; only growth='mid' is prepared"
-        )
 
     if cost == _SSP1_COST_LEVEL:
         with scenario.transact(
-            f"Sensitivity {_sens_tag(growth, cost)}: SSP1 inv_cost and fix_cost",
+            f"Sensitivity {_sens_tag(growth, cost)}: SSP1 costs + growth",
             discard_on_error=True,
         ):
             apply_ssp1_costs(scenario)
+            apply_growth_sensitivity(scenario, growth=growth)
         return scenario
 
     with scenario.transact(
-        f"Sensitivity {_sens_tag(growth, cost)}: inv_cost R12_CHN"
+        f"Sensitivity {_sens_tag(growth, cost)}: inv_cost + growth R12_CHN"
     ):
         apply_cost_sensitivity(scenario, cost=cost)
+        apply_growth_sensitivity(scenario, growth=growth)
 
     return scenario
 

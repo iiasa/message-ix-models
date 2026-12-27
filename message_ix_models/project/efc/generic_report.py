@@ -69,13 +69,16 @@ _INV_COST_TECHS = frozenset(
         "h2_ct",
         "solar_res1",
         "wind_res1",
-        # Steel
+        # Steel (dri_steel holds plant capex; dri_gas_steel is a reductant
+        # addon with no inv_cost; dri_h2_steel / dri_gas_ccs_steel are extras)
         "bf_steel",
         "bf_ccs_steel",
         "bf_biomass_steel",
+        "dri_steel",
         "dri_coal_steel",
         "dri_gas_steel",
         "dri_h2_steel",
+        "dri_gas_ccs_steel",
         # Hydrogen
         "h2_smr",
         "h2_smr_ccs",

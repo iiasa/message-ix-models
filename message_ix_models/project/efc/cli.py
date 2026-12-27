@@ -34,7 +34,7 @@ def cli(context, efc_scenario):
 @click.option(
     "--growth",
     "sens_growth",
-    type=click.Choice(["hig", "mid", "lo"], case_sensitive=False),
+    type=click.Choice(["hi", "mid", "lo"], case_sensitive=False),
     default="mid",
     show_default=True,
     help="Sensitivity growth level for the single 'sensitivity added' step.",
