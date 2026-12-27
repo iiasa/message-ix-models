@@ -112,6 +112,33 @@ ammonia:
         mid: 0.10
         hi: 0.20
 
+olefins:
+  cost:
+    year_anchor: 2020
+    year_target: 2060
+    groups:
+      a:
+        techs:
+          - MTO_petro
+        lo: 0.5
+        mid: 1.0
+        hi: 1.0
+      b:
+        techs:
+          - steam_cracker_petro
+        lo: 1.0
+        mid: 1.0
+        hi: 0.85
+  growth:
+    parameter: growth_activity_up
+    groups:
+      a:
+        techs:
+          - MTO_petro
+        lo: 0.03
+        mid: 0.05
+        hi: 0.10
+
 iron:
   cost:
     year_anchor: 2020
