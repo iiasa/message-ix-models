@@ -49,11 +49,12 @@ _INV_COST_TECHS = frozenset(
         "eth_bunker",
         "NH3_bunker",
         "LH2_bunker",
-        # Aviation
+        # Aviation: jet-fuel converters (Tab 4 feedstock layers) plus
+        # con_ar, the only aviation tech with inv_cost in the GDX.
         "con_ar",
-        "conh_ar",
-        "conm_ar",
-        "conE_ar",
+        "loil_to_jet",
+        "methanol_to_jet",
+        "ethanol_to_jet",
         # Power
         "coal_ppl",
         "coal_ppl_u",

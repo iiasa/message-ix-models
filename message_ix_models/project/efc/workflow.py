@@ -998,31 +998,14 @@ _scen_all = [
 ]
 
 # Sensitivity levels for the single ``sensitivity added`` step (CLI: --growth/--cost).
-# Per-tech cost factors and growth_activity_up come from sensitivity_sectors.yaml.
-# _SENS_COST_TECHS is only a fallback for H2/MeOH/NH3 production techs that
-# are not listed in that file.
+# Per-tech cost factors and growth_activity_up come from sensitivity_sectors.yaml
+# only. A tech commented out of that file is not scaled.
 _SENS_GROWTH_LEVELS = ("hi", "mid", "lo")
 _SENS_COST_LEVELS = ("hi", "mid", "lo", "ssp1")
 _SENS_COST_FACTOR_2060 = {"hi": 1.0, "mid": 1.0, "lo": 0.5}
 _SENS_COST_YEAR_ANCHOR = 2020
 _SENS_COST_YEAR_TARGET = 2060
 _SENS_COST_NODE = "R12_CHN"
-_SENS_COST_TECHS = frozenset(
-    {
-        "biomass_NH3",
-        "biomass_NH3_ccs",
-        "electr_NH3",
-        "meth_bio",
-        "meth_bio_ccs",
-        "meth_h2",
-        "h2_bio",
-        "h2_bio_ccs",
-        "h2_elec_alk",
-        "h2_elec_pem",
-        "h2_elec_soe",
-        "h2_pyro_elec",
-    }
-)
 SENSITIVITY_SECTORS_FILE = "sensitivity_sectors.yaml"
 
 
@@ -1091,16 +1074,6 @@ def _iter_groups(block: dict) -> list[tuple[str, dict]]:
 
 def _group_techs(group: dict) -> list[str]:
     return [str(t) for t in (group.get("techs") or [])]
-
-
-def _filled_cost_techs(sectors: dict) -> set[str]:
-    techs: set[str] = set()
-    for spec in sectors.values():
-        if not isinstance(spec, dict):
-            continue
-        for _, group in _iter_groups(spec.get("cost") or {}):
-            techs.update(_group_techs(group))
-    return techs
 
 
 def _scale_inv_cost_rows(
@@ -1176,12 +1149,10 @@ def apply_cost_sensitivity(
     """Scale ``inv_cost`` for sensitivity techs in ``R12_CHN``.
 
     Factors and the interpolation year come from
-    :data:`SENSITIVITY_SECTORS_FILE`. 2020 stays at 1.0; factors are never
-    above 1.0, so ``inv_cost`` does not rise. ``cost_lo`` cheapens green
-    routes; ``cost_hi`` cheapens fossil/competitors. A leftover
-    :data:`_SENS_COST_TECHS` entry that is not listed in the YAML still gets
-    the old global 2060 lever (``lo`` 0.5, ``hi``/``mid`` 1.0). A technology
-    listed in the YAML is not also scaled by that fallback.
+    :data:`SENSITIVITY_SECTORS_FILE` only. 2020 stays at 1.0; factors are
+    never above 1.0, so ``inv_cost`` does not rise. ``cost_lo`` cheapens
+    green routes; ``cost_hi`` cheapens fossil/competitors. A technology
+    commented out of the YAML is left unchanged.
     """
     if cost not in _SENS_COST_FACTOR_2060:
         raise ValueError(
@@ -1189,19 +1160,6 @@ def apply_cost_sensitivity(
         )
     if sectors is None:
         sectors = load_sensitivity_sectors()
-
-    filled = _filled_cost_techs(sectors)
-    global_techs = sorted(_SENS_COST_TECHS - filled)
-    factor_2060 = _SENS_COST_FACTOR_2060[cost]
-    _scale_inv_cost_rows(
-        scenario,
-        cost=cost,
-        techs=global_techs,
-        factors={t: factor_2060 for t in global_techs},
-        year_anchor=_SENS_COST_YEAR_ANCHOR,
-        year_target=_SENS_COST_YEAR_TARGET,
-        label="global",
-    )
 
     for sector_name, spec in sectors.items():
         if not isinstance(spec, dict):
@@ -1443,9 +1401,8 @@ def apply_sensitivity(
     Levels come from keyword args or ``context.sens_growth`` /
     ``context.sens_cost`` (CLI ``--growth`` / ``--cost``).
 
-    Cost levels ``hi`` and ``lo`` scale ``inv_cost`` of the unfilled-sector
-    production techs in ``R12_CHN`` and any per-tech factors in
-    :data:`SENSITIVITY_SECTORS_FILE` (:func:`apply_cost_sensitivity`). Cost
+    Cost levels ``hi`` and ``lo`` scale ``inv_cost`` for technologies listed
+    in :data:`SENSITIVITY_SECTORS_FILE` (:func:`apply_cost_sensitivity`). Cost
     level ``ssp1`` scales the SSP2 investment and fixed costs of the
     technologies in :data:`SSP1_COST_RATIO_FILE` to SSP1 ones, in all regions
     (:func:`apply_ssp1_costs`). Growth levels ``lo`` and ``hi`` set
