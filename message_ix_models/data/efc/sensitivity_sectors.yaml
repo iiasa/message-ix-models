@@ -1,72 +1,192 @@
 # Per-sector fill-in for the EFC growth × cost 3×3.
 #
-# One --growth/--cost cell applies every filled sector together.
+# CLI cells:
+#   growth_hi + cost_lo = greenest
+#   growth_lo + cost_hi = least green
+
+hydrogen:
+  cost:
+    year_anchor: 2020
+    year_target: 2060
+    groups:
+      a:  # green production
+        techs:
+          - h2_elec_alk
+          - h2_elec_pem
+          - h2_elec_soe
+          - h2_pyro_elec
+          - h2_bio
+          - h2_bio_ccs
+        lo: 0.5
+        mid: 1.0
+        hi: 1.0
+      b:  # fossil / other production
+        techs:
+          - h2_smr
+          - h2_smr_ccs
+          - h2_coal
+          - h2_coal_ccs
+        lo: 1.0
+        mid: 1.0
+        hi: 0.85
+  growth:
+    parameter: growth_activity_up
+    groups:
+      a:  # green production; electrolysers are 0.075/yr in the current GDX
+        techs:
+          - h2_elec_alk
+          - h2_elec_pem
+          - h2_elec_soe
+          - h2_pyro_elec
+          - h2_bio
+          - h2_bio_ccs
+        lo: 0.04
+        mid: 0.075
+        hi: 0.15
+
+methanol:
+  cost:
+    year_anchor: 2020
+    year_target: 2060
+    groups:
+      a:  # green production
+        techs:
+          - meth_h2
+          # - meth_bio
+          # - meth_bio_ccs
+        lo: 0.5
+        mid: 1.0
+        hi: 1.0
+      b:  # fossil / other production
+        techs:
+          - meth_ng
+          - meth_ng_ccs
+          - meth_coal
+          - meth_coal_ccs
+        lo: 1.0
+        mid: 1.0
+        hi: 0.85
+  growth:
+    parameter: growth_activity_up
+    groups:
+      a:  # green production; current GDX is 2.0/yr in 2030-2045, else 0.08
+        techs:
+          - meth_h2
+          # - meth_bio
+          # - meth_bio_ccs
+        lo: 0.08
+        mid: 2.0
+        hi: 2.0
+
+ammonia:
+  cost:
+    year_anchor: 2020
+    year_target: 2060
+    groups:
+      a:  # green production
+        techs:
+          - electr_NH3
+          # - biomass_NH3
+          # - biomass_NH3_ccs
+        lo: 0.5
+        mid: 1.0
+        hi: 1.0
+      b:  # fossil / other production
+        techs:
+          - gas_NH3
+          - gas_NH3_ccs
+          - coal_NH3
+          - coal_NH3_ccs
+        lo: 1.0
+        mid: 1.0
+        hi: 0.85
+  growth:
+    parameter: growth_activity_up
+    groups:
+      a:  # green production; current GDX is 0.10/yr
+        techs:
+          - electr_NH3
+          # - biomass_NH3
+          # - biomass_NH3_ccs
+        lo: 0.05
+        mid: 0.10
+        hi: 0.20
 
 iron:
   cost:
     year_anchor: 2020
     year_target: 2045
-    techs:
-      dri_h2_steel:
+    groups:
+      a:  # extra H2-DRI capex
+        techs:
+          - dri_h2_steel
         lo: 0.5
         mid: 1.0
-        hi: 1.5
-      dri_steel:
+        hi: 1.0
+      b:  # shared DRI parent
+        techs:
+          - dri_steel
         lo: 1.0
         mid: 1.0
         hi: 1.0
-      bf_steel:
-        lo: 1.5
+      c:  # BF competitor
+        techs:
+          - bf_steel
+        lo: 1.0
         mid: 1.0
         hi: 0.85
   growth:
     parameter: growth_activity_up
-    techs:
-      - dri_h2_steel
-      - dri_steel
-      - dri_gas_steel
-    lo: 0.04
-    mid: 0.075
-    hi: 0.15
+    groups:
+      a:  # DRI (parent + addons); current GDX is 0.075/yr from 2025/2030
+        techs:
+          - dri_h2_steel
+          - dri_steel
+          # - dri_gas_steel
+        lo: 0.04
+        mid: 0.075
+        hi: 0.15
 
-# Industry high-temp heat: H2 furnaces vs gas furnaces (same plant in
-# aluminum / cement / petro / refining / resins / steel).
-
-.furnace_h2: &furnace_h2
-  lo: 0.7
-  mid: 1.0
-  hi: 1.3
-.furnace_gas: &furnace_gas
-  lo: 1.2
-  mid: 1.0
-  hi: 0.9
-
-industry_high_temp:
+# Industry high-temp heat: same furnace plant in aluminum / cement /
+# petro / refining / resins / steel.
+furnace:
   cost:
     year_anchor: 2020
     year_target: 2045
-    techs:
-      furnace_h2_aluminum: *furnace_h2
-      furnace_h2_cement: *furnace_h2
-      furnace_h2_petro: *furnace_h2
-      furnace_h2_refining: *furnace_h2
-      furnace_h2_resins: *furnace_h2
-      furnace_h2_steel: *furnace_h2
-      furnace_gas_aluminum: *furnace_gas
-      furnace_gas_cement: *furnace_gas
-      furnace_gas_petro: *furnace_gas
-      furnace_gas_refining: *furnace_gas
-      furnace_gas_resins: *furnace_gas
-      furnace_gas_steel: *furnace_gas
+    groups:
+      a:  # H2 furnaces
+        techs:
+          - furnace_h2_aluminum
+          - furnace_h2_cement
+          - furnace_h2_petro
+          - furnace_h2_refining
+          - furnace_h2_resins
+          - furnace_h2_steel
+        lo: 0.7
+        mid: 1.0
+        hi: 1.0
+      b:  # gas furnaces
+        techs:
+          - furnace_gas_aluminum
+          - furnace_gas_cement
+          - furnace_gas_petro
+          - furnace_gas_refining
+          - furnace_gas_resins
+          - furnace_gas_steel
+        lo: 1.0
+        mid: 1.0
+        hi: 0.9
   growth:
     parameter: growth_activity_up
-    techs:
-      - furnace_h2_aluminum
-      - furnace_h2_cement
-      - furnace_h2_petro
-      - furnace_h2_refining
-      - furnace_h2_resins
-      - furnace_h2_steel
-    lo: 0.03
-    mid: 0.05
-    hi: 0.10
+    groups:
+      a:  # H2 furnaces only; current GDX is 0.05/yr
+        techs:
+          - furnace_h2_aluminum
+          - furnace_h2_cement
+          - furnace_h2_petro
+          - furnace_h2_refining
+          - furnace_h2_resins
+          - furnace_h2_steel
+        lo: 0.03
+        mid: 0.05
+        hi: 0.10

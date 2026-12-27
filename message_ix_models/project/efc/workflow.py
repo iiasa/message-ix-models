@@ -998,12 +998,12 @@ _scen_all = [
 ]
 
 # Sensitivity levels for the single ``sensitivity added`` step (CLI: --growth/--cost).
-# Filled sectors in sensitivity_sectors.yaml get per-tech cost factors and
-# growth_activity_up; unfilled sectors keep the global H2/MeOH/NH3 2060 lever
-# and growth=mid (no extra bound).
+# Per-tech cost factors and growth_activity_up come from sensitivity_sectors.yaml.
+# _SENS_COST_TECHS is only a fallback for H2/MeOH/NH3 production techs that
+# are not listed in that file.
 _SENS_GROWTH_LEVELS = ("hi", "mid", "lo")
 _SENS_COST_LEVELS = ("hi", "mid", "lo", "ssp1")
-_SENS_COST_FACTOR_2060 = {"hi": 1.5, "mid": 1.0, "lo": 0.5}
+_SENS_COST_FACTOR_2060 = {"hi": 1.0, "mid": 1.0, "lo": 0.5}
 _SENS_COST_YEAR_ANCHOR = 2020
 _SENS_COST_YEAR_TARGET = 2060
 _SENS_COST_NODE = "R12_CHN"
@@ -1069,8 +1069,9 @@ def _inv_cost_scale_factor(
 def load_sensitivity_sectors(path: Path | None = None) -> dict:
     """Per-sector cost/growth fill-in for the growth × cost 3×3.
 
-    Reads :data:`SENSITIVITY_SECTORS_FILE` unless *path* is given. Unlisted
-    sectors keep the global H2/MeOH/NH3 ``inv_cost`` lever and growth=mid.
+    Reads :data:`SENSITIVITY_SECTORS_FILE` unless *path* is given. Each sector
+    lists tech groups ``a``, ``b``, ``c``, … with ``lo`` / ``mid`` / ``hi``.
+    Unlisted H2/MeOH/NH3 production techs still fall back to the old 2060 lever.
     """
     path = path or package_data_path("efc", SENSITIVITY_SECTORS_FILE)
     with open(path, encoding="utf-8") as f:
@@ -1080,13 +1081,25 @@ def load_sensitivity_sectors(path: Path | None = None) -> dict:
     return data
 
 
+def _iter_groups(block: dict) -> list[tuple[str, dict]]:
+    """Letter tech groups under a ``cost`` or ``growth`` block."""
+    groups = block.get("groups") or {}
+    if not isinstance(groups, dict):
+        return []
+    return [(str(gid), spec) for gid, spec in groups.items() if isinstance(spec, dict)]
+
+
+def _group_techs(group: dict) -> list[str]:
+    return [str(t) for t in (group.get("techs") or [])]
+
+
 def _filled_cost_techs(sectors: dict) -> set[str]:
     techs: set[str] = set()
     for spec in sectors.values():
         if not isinstance(spec, dict):
             continue
-        cost_spec = spec.get("cost") or {}
-        techs.update((cost_spec.get("techs") or {}))
+        for _, group in _iter_groups(spec.get("cost") or {}):
+            techs.update(_group_techs(group))
     return techs
 
 
@@ -1162,11 +1175,13 @@ def apply_cost_sensitivity(
 ) -> None:
     """Scale ``inv_cost`` for sensitivity techs in ``R12_CHN``.
 
-    Unfilled sectors (H2 / MeOH / NH3 production) use the global lever: 1.0 at
-    2020, 1.5 / 1.0 / 0.5 at 2060. Filled sectors in
-    :data:`SENSITIVITY_SECTORS_FILE` use per-tech factors interpolated to that
-    sector's ``year_target`` (iron: 2045). A technology listed in a filled
-    sector is not also scaled by the global lever.
+    Factors and the interpolation year come from
+    :data:`SENSITIVITY_SECTORS_FILE`. 2020 stays at 1.0; factors are never
+    above 1.0, so ``inv_cost`` does not rise. ``cost_lo`` cheapens green
+    routes; ``cost_hi`` cheapens fossil/competitors. A leftover
+    :data:`_SENS_COST_TECHS` entry that is not listed in the YAML still gets
+    the old global 2060 lever (``lo`` 0.5, ``hi``/``mid`` 1.0). A technology
+    listed in the YAML is not also scaled by that fallback.
     """
     if cost not in _SENS_COST_FACTOR_2060:
         raise ValueError(
@@ -1192,16 +1207,18 @@ def apply_cost_sensitivity(
         if not isinstance(spec, dict):
             continue
         cost_spec = spec.get("cost") or {}
-        techs_map = cost_spec.get("techs") or {}
-        if not techs_map:
+        groups = _iter_groups(cost_spec)
+        if not groups:
             continue
         year_anchor = int(cost_spec.get("year_anchor", _SENS_COST_YEAR_ANCHOR))
         year_target = int(cost_spec.get("year_target", _SENS_COST_YEAR_TARGET))
         factors: dict[str, float] = {}
-        for tech, levels in techs_map.items():
-            if not isinstance(levels, dict) or cost not in levels:
+        for _, group in groups:
+            if cost not in group:
                 continue
-            factors[str(tech)] = float(levels[cost])
+            factor = float(group[cost])
+            for tech in _group_techs(group):
+                factors[tech] = factor
         if not factors:
             continue
         _scale_inv_cost_rows(
@@ -1223,12 +1240,16 @@ def apply_growth_sensitivity(
 ) -> None:
     """Set ``growth_activity_up`` for filled sectors in ``R12_CHN``.
 
-    Unfilled sectors are left as they are (the growth=mid stub).
+    ``growth='mid'`` keeps the scenario rates. ``lo`` / ``hi`` replace the
+    YAML group rates from years after 2020. Year 2020 is left as it is.
     """
     if growth not in _SENS_GROWTH_LEVELS:
         raise ValueError(
             f"growth must be one of {_SENS_GROWTH_LEVELS}, got {growth!r}"
         )
+    if growth == "mid":
+        log.info("growth_mid: leave growth_activity_up unchanged")
+        return
     if sectors is None:
         sectors = load_sensitivity_sectors()
 
@@ -1236,46 +1257,66 @@ def apply_growth_sensitivity(
         if not isinstance(spec, dict):
             continue
         gspec = spec.get("growth") or {}
-        techs = [str(t) for t in (gspec.get("techs") or [])]
-        if not techs or growth not in gspec:
-            continue
-        rate = float(gspec[growth])
         param = str(gspec.get("parameter") or "growth_activity_up")
-        try:
-            par = scenario.par(
-                param,
-                filters={"node_loc": [_SENS_COST_NODE], "technology": techs},
+        for gid, group in _iter_groups(gspec):
+            techs = _group_techs(group)
+            if not techs or growth not in group:
+                continue
+            rate = float(group[growth])
+            try:
+                par = scenario.par(
+                    param,
+                    filters={"node_loc": [_SENS_COST_NODE], "technology": techs},
+                )
+            except KeyError:
+                log.warning(
+                    "growth_%s %s group %s: scenario has no %s; skip",
+                    growth,
+                    sector_name,
+                    gid,
+                    param,
+                )
+                continue
+            if par.empty:
+                log.warning(
+                    "growth_%s %s group %s: no %s rows for %s / %s; skip",
+                    growth,
+                    sector_name,
+                    gid,
+                    param,
+                    _SENS_COST_NODE,
+                    techs,
+                )
+                continue
+            par = par.copy()
+            year_col = next(
+                (c for c in ("year_act", "year_all", "year") if c in par.columns),
+                None,
             )
-        except KeyError:
-            log.warning(
-                "growth_%s %s: scenario has no %s; skip",
+            if year_col is not None:
+                par = par[par[year_col].astype(int) > _SENS_COST_YEAR_ANCHOR]
+            if par.empty:
+                log.info(
+                    "growth_%s %s group %s: no %s rows after %s; skip",
+                    growth,
+                    sector_name,
+                    gid,
+                    param,
+                    _SENS_COST_YEAR_ANCHOR,
+                )
+                continue
+            par["value"] = rate
+            scenario.add_par(param, par)
+            log.info(
+                "growth_%s %s group %s: set %s=%s for %d row(s) (%s)",
                 growth,
                 sector_name,
+                gid,
                 param,
-            )
-            continue
-        if par.empty:
-            log.warning(
-                "growth_%s %s: no %s rows for %s / %s; skip",
-                growth,
-                sector_name,
-                param,
+                rate,
+                len(par),
                 _SENS_COST_NODE,
-                techs,
             )
-            continue
-        par = par.copy()
-        par["value"] = rate
-        scenario.add_par(param, par)
-        log.info(
-            "growth_%s %s: set %s=%s for %d row(s) (%s)",
-            growth,
-            sector_name,
-            param,
-            rate,
-            len(par),
-            _SENS_COST_NODE,
-        )
 
 
 #: SSP1/SSP2 ratio of investment and fixed cost, applied by cost level ``ssp1``.
@@ -1407,8 +1448,9 @@ def apply_sensitivity(
     :data:`SENSITIVITY_SECTORS_FILE` (:func:`apply_cost_sensitivity`). Cost
     level ``ssp1`` scales the SSP2 investment and fixed costs of the
     technologies in :data:`SSP1_COST_RATIO_FILE` to SSP1 ones, in all regions
-    (:func:`apply_ssp1_costs`). Growth levels other than mid set
+    (:func:`apply_ssp1_costs`). Growth levels ``lo`` and ``hi`` set
     ``growth_activity_up`` for filled sectors (:func:`apply_growth_sensitivity`).
+    Growth ``mid`` keeps the current scenario rates.
     """
     ctx_growth, ctx_cost = _sens_from_context(context)
     growth = (growth or ctx_growth).lower()
