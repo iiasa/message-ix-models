@@ -32,16 +32,20 @@ hydrogen:
   growth:
     parameter: growth_activity_up
     groups:
-      a:  # green production; electrolysers are 0.075/yr in the current GDX
+      a:  # electrolysers; GDX 0.075 all years present
         techs:
           - h2_elec_alk
           - h2_elec_pem
           - h2_elec_soe
+        lo: 0.075
+        mid: 0.075
+        hi: 0.15
+      b:  # GDX 0.08 from 2030; h2_bio has no growth_activity_up rows
+        techs:
           - h2_pyro_elec
-          - h2_bio
           - h2_bio_ccs
         lo: 0.04
-        mid: 0.075
+        mid: 0.08
         hi: 0.15
 
 methanol:
@@ -52,8 +56,6 @@ methanol:
       a:  # green production
         techs:
           - meth_h2
-          # - meth_bio
-          # - meth_bio_ccs
         lo: 0.5
         mid: 1.0
         hi: 1.0
@@ -66,15 +68,22 @@ methanol:
         lo: 1.0
         mid: 1.0
         hi: 0.85
+      c:  # bio methanol
+        techs:
+          - meth_bio
+          - meth_bio_ccs
+        lo: 1.0
+        mid: 1.0
+        hi: 2.0
   growth:
     parameter: growth_activity_up
     groups:
-      a:  # green production; current GDX is 2.0/yr in 2030-2045, else 0.08
+      a:  # GDX 2.0 in 2030-2045 only; growth_lo/hi write the YAML rate in all years from 2020
         techs:
           - meth_h2
           # - meth_bio
           # - meth_bio_ccs
-        lo: 0.08
+        lo: 0.07
         mid: 2.0
         hi: 2.0
 
@@ -103,7 +112,7 @@ ammonia:
   growth:
     parameter: growth_activity_up
     groups:
-      a:  # green production; current GDX is 0.10/yr
+      a:  # GDX 0.10 every year 2020-2110
         techs:
           - electr_NH3
           # - biomass_NH3
@@ -122,7 +131,7 @@ olefins:
           - MTO_petro
         lo: 0.5
         mid: 1.0
-        hi: 1.0
+        hi: 2.0
       b:
         techs:
           - steam_cracker_petro
@@ -135,8 +144,10 @@ olefins:
       a:
         techs:
           - MTO_petro
-        lo: 0.03
-        mid: 0.05
+        # GDX is 0.10 in 2025 and 0.05 from 2030. growth_lo writes lo
+        # in every year from 2020, including 2025.
+        lo: 0.08
+        mid: 0.10
         hi: 0.10
 
 iron:
@@ -165,7 +176,7 @@ iron:
   growth:
     parameter: growth_activity_up
     groups:
-      a:  # DRI (parent + addons); current GDX is 0.075/yr from 2025/2030
+      a:  # GDX 0.075 from 2025 (dri_steel) / 2030 (dri_h2_steel); growth_lo also overwrites 2020
         techs:
           - dri_h2_steel
           - dri_steel
@@ -206,7 +217,7 @@ furnace:
   growth:
     parameter: growth_activity_up
     groups:
-      a:  # H2 furnaces only; current GDX is 0.05/yr
+      a:  # GDX 0.05 from 2025/2030; furnace_h2_resins has no rows
         techs:
           - furnace_h2_aluminum
           - furnace_h2_cement
